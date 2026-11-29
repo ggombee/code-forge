@@ -126,6 +126,11 @@ class _Digest:
             bad_evidence=bad_evidence)
         # 평가 상태를 정한 기록. 누가 평가했고 무엇을 남겼는지는 여기서 읽는다.
         self.review: dict = stats.deciding_review(spec, records) or {}
+        # 기준이 바뀌어도 이 작업에서 고칠 것으로 끝난 평가는 모두 센다. 상한에 이르렀는지는 기준과 상관없다.
+        self.failed_reviews = sum(
+            1 for record in records
+            if record.get("kind") == "review" and _text(record.get("work")) == self.work
+            and record.get("outcome") == "fail")
         self.state = _text(self.lint.get("status")) or "unknown"
         self.acs: list[dict] = [ac for ac in spec.get("acs") or [] if isinstance(ac, dict)]
         self.tcs: list[dict] = [tc for tc in spec.get("tcs") or [] if isinstance(tc, dict) and _text(tc.get("id"))]
@@ -727,6 +732,17 @@ def _review_report_lines(d: _Digest) -> list[str]:
         lines.append(f"- 앞선 평가 {review['rounds']}번에서 고칠 것이 나와 고친 뒤 다시 평가받았다")
     return lines
 
+# 문서(`test` 스킬 2절 5번)가 정한 평가 상한. 세 번 받고도 고칠 것이 남으면 더 받지 않고 끝 보고로 마친다.
+_REVIEW_CAP = 3
+
+
+def _review_cap_lines(d: _Digest) -> list[str]:
+    """평가가 아직 통과하지 않았고 고칠 것으로 끝난 평가가 상한에 이르렀으면, 「다시 평가한다」 대신 멈출 때임을 알린다."""
+    if d.ready["review"]["state"] == "pass" or d.failed_reviews < _REVIEW_CAP:
+        return []
+    return [f"- 고칠 것으로 끝난 평가가 {d.failed_reviews}번이다(기준이 바뀐 앞선 평가 포함). 상한 {_REVIEW_CAP}번에 "
+            "이르렀으므로 더 평가받지 않고, 남은 지적을 이 보고와 함께 사람에게 넘긴다"]
+
 
 def _verdict(reasons: list[str]) -> str:
     return f"아직 끝나지 않았다(이유 {len(reasons)}개)" if reasons else "끝났다"
@@ -762,7 +778,7 @@ def report(spec: dict, records: list[dict], broken: int = 0, require_seal: bool 
     lines += [_tool_line(tc, d) for tc in d.tcs if tc.get("kind") != "human"] or [_NONE_LINE]
     lines += ["", "### 에이전트가 직접 확인한 것"]
     lines += [_direct_report_line(tc, d) for tc in d.human_tcs] or [_NONE_LINE]
-    lines += ["", "### 따로 평가한 것"] + _review_report_lines(d)
+    lines += ["", "### 따로 평가한 것"] + _review_report_lines(d) + _review_cap_lines(d)
     lines += ["", "### 중간에 기준이 바뀐 적"]
     if d.ready["baseline"] is None:
         lines.append("- 없음 (처음 기준을 적어 둔 기록이 없어 대조하지 못했다)")

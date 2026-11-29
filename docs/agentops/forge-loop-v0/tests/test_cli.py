@@ -1164,6 +1164,25 @@ class ReviewTest(VerifyTestCase):
         self.assertEqual(self.reviews()[-1]["code"], head)
         self.assertIn(f"(평가한 코드: {head[:10]})", "\n".join(self.section(self.verify().stdout)))
 
+    def test_report_says_to_stop_once_failed_reviews_reach_the_cap(self) -> None:
+        cap = "- 고칠 것으로 끝난 평가가"
+        failed = ("--result", "fail", "--reviewer", "새로 띄운 평가자", "--note", "고칠 것 1건",
+                  "--evidence", self.paper, "--findings", "1")
+        self.assertEqual(self.verify().returncode, 2)
+        for _ in range(2):
+            self.assertEqual(self.review(*failed).returncode, 0)
+        self.assertFalse([line for line in self.section(self.verify().stdout) if line.startswith(cap)],
+                         "두 번까지는 고치고 다시 평가받는다")
+        # 기준을 바꾼 뒤의 평가도 같은 작업의 평가로 센다.
+        self.spec_path = self.write_spec(tc1_text="지워도 오류가 나지 않는다")
+        self.assertEqual(self.review(*failed).returncode, 0)
+        lines = self.section(self.verify().stdout)
+        self.assertIn("- 고칠 것으로 끝난 평가가 3번이다(기준이 바뀐 앞선 평가 포함). 상한 3번에 이르렀으므로 "
+                      "더 평가받지 않고, 남은 지적을 이 보고와 함께 사람에게 넘긴다", lines)
+        self.assertEqual(self.passed().returncode, 0)
+        self.assertFalse([line for line in self.section(self.verify().stdout) if line.startswith(cap)],
+                         "통과하면 상한 안내를 내지 않는다")
+
 
 class EmptyRunTest(VerifyTestCase):
     """테스트가 하나도 돌지 않은 실행을 통과로 세지 않는다."""
