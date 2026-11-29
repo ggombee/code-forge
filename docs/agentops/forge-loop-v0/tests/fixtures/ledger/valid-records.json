@@ -1,0 +1,17 @@
+[
+  {"kind": "run", "work": "W-20260101-delete-count", "spec": "v1", "tc": "TC-1", "outcome": "fail", "phase": "before-fix", "evidence": "목록 길이 1"},
+  {"kind": "run", "work": "W-20260101-delete-count", "spec": "v1", "tc": "TC-1", "outcome": "pass", "phase": "after-fix", "lessons": ["L-1"], "evidence": "out/tc-1.log"},
+  {"kind": "run", "work": "W-20260101-delete-count", "spec": "v1", "outcome": "pass", "phase": "gate"},
+  {"kind": "finding", "found_at": "review", "class": "missing-criteria", "work": "W-20260101-delete-count", "layer": "ui", "should_catch": "spec"},
+  {"kind": "finding", "found_at": "user", "class": "unknown"},
+  {"kind": "lesson", "from": ["F-1"], "change": "삭제 뒤 건수도 함께 확인한다", "status": "draft", "applies_to": {"change": "list-update"}},
+  {"kind": "human", "work": "W-20260101-delete-count", "step": "spec-approve", "minutes": 0, "result": "ok"},
+  {"kind": "human", "work": "W-20260101-delete-count", "step": "review", "minutes": 7.5, "result": "reject", "reason": "빈 목록 안내가 빠졌다"},
+  {"kind": "publish", "work": "W-20260101-delete-count", "view": "summary", "to": "tracker"},
+  {"kind": "friction", "where": "spec.tc-table", "note": "한 TC가 두 명령으로 도는 경우를 적을 칸이 없다"},
+  {"kind": "baseline", "work": "W-20260101-delete-count", "spec": "v1", "seal": "0123456789ab", "criteria": {"goal": "항목을 삭제하면 목록과 건수가 바로 갱신된다", "acs": [{"id": "AC-1", "original": "삭제하면 목록에서 사라진다", "check": "삭제 뒤 목록에 그 항목이 없다", "basis": "docs/spec.md#L10", "judge": "machine"}], "tcs": [{"id": "TC-1", "covers": ["AC-1"], "text": "항목 1개 삭제 → 목록 길이 0", "type": "변경 뒤 갱신", "kind": "unit", "run": "node --test", "when": ["impl", "pr"], "row": "new", "domain": "ui"}], "constraints": ["기존 테스트의 단언을 바꾸지 않는다"], "scenarios": []}},
+  {"kind": "finding", "found_at": "self", "class": "impl", "work": "W-20260101-delete-count", "summary": "빈 목록에서 건수가 음수가 된다", "handled": "new-work", "new_work": "W-20260102-empty-count"},
+  {"kind": "run", "work": "W-20260101-delete-count", "spec": "v1", "tc": "TC-2", "outcome": "pass", "phase": "after-fix", "by": "agent", "evidence": ["evidence/tc-2.png"], "note": "삭제 움직임이 끊기지 않았다"},
+  {"kind": "review", "work": "W-20260101-delete-count", "spec": "v1", "seal": "e7bb5a1a7388", "outcome": "fail", "reviewer": "다른 문맥의 평가자", "note": "같은 원인이 목록 정렬에도 남아 있다", "evidence": ["evidence/review-1.md"], "findings": 1},
+  {"kind": "review", "work": "W-20260101-delete-count", "spec": "v1", "seal": "e7bb5a1a7388", "outcome": "blocked", "reviewer": "작업한 에이전트", "note": "평가자를 띄울 수 없었다"}
+]

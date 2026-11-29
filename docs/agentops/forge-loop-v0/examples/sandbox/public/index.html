@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <title>할 일 목록 (연습용)</title>
+</head>
+<body>
+  <h1>할 일 목록</h1>
+  <form id="add-form">
+    <label>제목 <input id="title" autocomplete="off"></label>
+    <button type="submit">추가</button>
+  </form>
+  <p id="error" role="alert"></p>
+  <p id="summary"></p>
+  <ul id="items"></ul>
+
+  <script type="module">
+    import { createStore } from '/src/todo.js';
+
+    const store = createStore();
+    const form = document.getElementById('add-form');
+    const title = document.getElementById('title');
+    const error = document.getElementById('error');
+    const summary = document.getElementById('summary');
+    const items = document.getElementById('items');
+
+    function render() {
+      summary.textContent = store.summary();
+      items.replaceChildren(...store.list().map((item) => {
+        const row = document.createElement('li');
+        const done = document.createElement('input');
+        done.type = 'checkbox';
+        done.checked = item.done;
+        done.setAttribute('aria-label', `${item.title} 완료`);
+        done.addEventListener('change', () => { store.toggle(item.id); render(); });
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.textContent = '삭제';
+        remove.setAttribute('aria-label', `${item.title} 삭제`);
+        remove.addEventListener('click', () => { store.remove(item.id); render(); });
+        row.append(done, ` ${item.title} `, remove);
+        return row;
+      }));
+    }
+
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      error.textContent = '';
+      try {
+        store.add(title.value);
+        title.value = '';
+      } catch (failure) {
+        error.textContent = failure.message;
+      }
+      render();
+    });
+
+    render();
+  </script>
+</body>
+</html>
