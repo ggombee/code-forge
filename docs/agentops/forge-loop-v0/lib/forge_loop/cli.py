@@ -584,6 +584,8 @@ def _cmd_review(args: argparse.Namespace) -> int:
     missing = [path for path in evidence_files if not os.path.isfile(path)]
     if missing:
         raise _UsageError(f"평가 글 파일이 없다: {', '.join(missing)}")
+    # 평가자가 본 코드의 커밋. 평가 사이에 코드가 바뀌어도 어느 평가가 어느 코드를 봤는지 기록에 남는다.
+    code = _commit(context, "--code", args.code) if args.code is not None else None
     status = spec.lint_spec(loaded, **context.policy)["status"]
     if status != "ready":
         _err(f"기록하지 않았다: 명세가 {_STATUS_TEXT.get(status, status)} 상태다")
@@ -607,6 +609,8 @@ def _cmd_review(args: argparse.Namespace) -> int:
         record["evidence_hashes"] = {path: digest for path, digest in copied}
     if args.findings is not None:
         record["findings"] = args.findings
+    if code is not None:
+        record["code"] = code
     saved = ledger.append(context.ledger_file, record)
     _out({"pass": "평가함: 고칠 것 없음", "fail": "평가에서 고칠 것이 나옴", "blocked": "평가하지 못함"}[args.result]
          + f" — {reviewer} (기록 {saved['id']})")
@@ -898,7 +902,7 @@ def _build_parser() -> _Parser:
 
     review = commands.add_parser("review", help="작업한 쪽과 다른 문맥에서 따로 평가한 결과와 평가 글을 남긴다", usage=(
         "forge-loop review <명세> --result <pass|fail|blocked> --reviewer <누가> --note <요약> "
-        "[--evidence <평가 글 파일...>] [--findings N] [--profile <파일>]"
+        "[--evidence <평가 글 파일...>] [--findings N] [--code <커밋>] [--profile <파일>]"
     ))
     review.add_argument("spec")
     review.add_argument("--result", required=True, choices=("pass", "fail", "blocked"))
@@ -906,6 +910,7 @@ def _build_parser() -> _Parser:
     review.add_argument("--note", required=True, metavar="요약")
     review.add_argument("--evidence", nargs="+", metavar="파일")
     review.add_argument("--findings", type=int, metavar="N", help="고칠 것으로 나온 건수")
+    review.add_argument("--code", metavar="커밋", help="평가자에게 넘긴 코드의 커밋(프로젝트 폴더가 git 저장소일 때)")
     review.add_argument("--profile")
     review.set_defaults(handler=_cmd_review)
 

@@ -1147,6 +1147,23 @@ class ReviewTest(VerifyTestCase):
         self.assertIn("- 따로 평가: 평가함(고칠 것 없음)", text.splitlines())
         self.assertNotIn("아직 끝나지 않았다", text)
 
+    def test_review_keeps_the_commit_the_reviewer_saw(self) -> None:
+        for args in (("init", "-q"), ("add", "-A"), ("commit", "-q", "-m", "fixed")):
+            subprocess.run(["git", "-c", "user.name=tester", "-c", "user.email=tester@example.test", *args],
+                           cwd=self.folder, check=True, capture_output=True)
+        head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=self.folder, check=True, capture_output=True,
+                              text=True).stdout.strip()
+        self.assertEqual(self.verify().returncode, 2)
+        paper = ("--result", "pass", "--reviewer", "다른 문맥의 평가자", "--note", "요약", "--evidence", self.paper)
+        for ref in ("no-such-ref", "--output=elsewhere"):
+            with self.subTest(ref=ref):
+                self.assertEqual(self.review(*paper, f"--code={ref}").returncode, 3)
+        self.assertEqual(self.reviews(), [], "모르는 커밋을 준 평가는 남기지 않는다")
+        done = self.review(*paper, "--code", "HEAD")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(self.reviews()[-1]["code"], head)
+        self.assertIn(f"(평가한 코드: {head[:10]})", "\n".join(self.section(self.verify().stdout)))
+
 
 class EmptyRunTest(VerifyTestCase):
     """테스트가 하나도 돌지 않은 실행을 통과로 세지 않는다."""

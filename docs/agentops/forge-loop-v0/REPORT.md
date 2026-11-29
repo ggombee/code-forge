@@ -190,3 +190,9 @@ Codex(21건)와 코드 리뷰 에이전트(6건)가 다시 봤다. 첫 검토의
 4. `handoff`를 합친 판으로 바꿀지와 `MERGE-NOTES.md`의 9가지.
 5. 규칙 분류에서 「옮긴다」 10건을 실제로 옮길지. 지금은 분류만 있다.
 6. 가볍게 바꾼 코드의 독립 검토를 다시 받을지.
+
+## 도구 변경 기록
+
+현장에서 쓰다 찾은 결함·마찰을 고칠 때마다 한 줄씩 남긴다. 날짜 — 바꾼 파일 — 계기 — 효과와 확인 방법.
+
+- 2026-11-29 — `lib/forge_loop/cli.py`, `lib/forge_loop/views.py`, `tests/test_cli.py`, `INTERFACE.md`, `skills/test/SKILL.md`, `skills/test/references/review.md`, `skills/start/references/lanes-engines.md` — 계기: 원장 `friction` 1건(따로 평가를 여러 번 받는 동안 회차마다 평가자가 본 코드 커밋이 달랐는데, 평가 기록에 커밋을 남길 칸이 없어 요약 글에 적어 우회했다) — `forge-loop review --code <커밋>`을 더했다. `--base`와 같은 방법으로 커밋 번호로 바꿔 `code`에 적고, 끝 보고의 평가 줄에 「평가한 코드」로 보인다. 모르는 커밋이나 `-`로 시작하는 글이면 아무것도 남기지 않고 종료 3. 판정에는 쓰지 않는다. 확인: `ReviewTest.test_review_keeps_the_commit_the_reviewer_saw`. 다음 따로 평가부터 `--code`로 남긴다.

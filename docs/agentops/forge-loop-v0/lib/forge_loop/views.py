@@ -714,6 +714,9 @@ def _review_report_lines(d: _Digest) -> list[str]:
             return ["- 평가하지 못함 — 평가 글이 없는 기록이라 평가로 세지 않는다"]
         return [f"- 평가하지 못함 — {note or '(이유가 적히지 않음)'}"]
     who = _text(d.review.get("reviewer")) or "(누가 평가했는지 적히지 않음)"
+    code = _text(d.review.get("code"))
+    if code:
+        who += f" (평가한 코드: {code[:10]})"
     papers = f"(평가 글: {', '.join(_evidence(d.review)) or '없음'})" + (f" {note}" if note else "")
     if state == "fail":
         findings = d.review.get("findings")
