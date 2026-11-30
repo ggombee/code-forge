@@ -384,10 +384,13 @@ def run(loaded: Dict[str, Any], tests: List[str], profile: Dict[str, Any], ledge
         result["full"] = {"cmd": full, "outcome": outcome, "exit_code": exit_code, "evidence": evidence}
         if remark:
             result["full"]["note"] = remark
-        own_failed = any(run["outcome"] != "pass" for run in result["runs"] if run.get("phase") == "after")
+        after_runs = [run for run in result["runs"] if run.get("phase") == "after"]
+        own_failed = any(run["outcome"] != "pass" for run in after_runs)
+        failed_ids = {str(tc_id) for run in after_runs if run["outcome"] != "pass" for tc_id in run.get("tc") or []}
         kept = [tc for tc in targets if tc.get("row") == "keep"]
         if outcome == "pass":
-            marked = kept
+            # 전체가 통과해도 자기 명령이 실패한 TC는 덮지 않는다. 그 TC를 증명하는 것은 자기 명령이다.
+            marked = [tc for tc in kept if str(tc["id"]) not in failed_ids]
         elif own_failed:
             # TC 자기 명령이 이미 실패로 적혔다. 전체가 깨진 까닭이 그것일 수 있으니 다른 TC에 실패를 덧씌우지 않는다.
             marked = []

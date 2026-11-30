@@ -659,6 +659,17 @@ class VerifyTest(VerifyTestCase):
         self.assertEqual(broke.returncode, 1, "TC는 다 통과해도 기존 테스트 전체가 깨졌으면 끝이 아니다")
         self.assertIn("기존 테스트 전체를 돌리면 실패한다", broke.stdout)
 
+    def test_a_passing_whole_suite_does_not_cover_a_kept_tc_whose_own_command_failed(self) -> None:
+        self.use_full_suite()
+        self.write("counter.py", FIXED)
+        self.spec_path = self.write_spec(extra_tc=(
+            f"| TC-3 | AC-1 | 기존 검사가 그대로 돈다 | 기존 동작 유지 | 정적 검증 | {sys.executable} -m unittest test_missing"
+            " | 구현, PR | 그대로 돌림 | logic |"))
+        done = self.verify()
+        self.assertEqual(done.returncode, 1, "자기 명령이 실패한 TC가 있으면 끝이 아니다")
+        self.assertEqual(self.runs("regression").get("TC-3"), "fail",
+                         "기존 테스트 전체가 통과해도 자기 명령의 실패를 통과로 덮어쓰지 않는다")
+
 
 @unittest.skipUnless(shutil.which("git"), "git이 없다")
 class VerifyBaseTest(VerifyTestCase):
