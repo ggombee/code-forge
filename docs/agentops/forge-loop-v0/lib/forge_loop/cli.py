@@ -106,7 +106,10 @@ def _context(path: str | None) -> _Context:
     profile_dir = os.path.realpath(os.path.dirname(os.path.abspath(path)) if path else os.getcwd())
     base_dir = profile.project_root(loaded, profile_dir)
     if not os.path.isdir(base_dir):
-        raise _UsageError(f"프로필의 root가 폴더가 아니다: {base_dir}")
+        raise _UsageError(
+            f"프로필의 root가 폴더가 아니다: {base_dir}. 작업 폴더를 지웠다면 프로필 root를 같은 깊이에 있는 "
+            "다른 체크아웃으로 바꾸면 기록을 읽고 더할 수 있다(증거 경로가 root 기준 상대 경로라 깊이가 같아야 한다)"
+        )
     return _Context(loaded, profile.ledger_path(loaded, profile_dir), base_dir, profile_dir)
 
 
