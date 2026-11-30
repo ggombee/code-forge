@@ -767,6 +767,7 @@ forge-loop view <checkpoint|review|summary|report> <명세> [--profile <파일>]
 - **`verify --json`의 `recheck`.** 파일마다 한 항목 `{"file", "tc": [TC...], "outcomes": {TC: 판정 또는 null}, "outcome": <그 파일에서 가장 나쁜 판정 또는 null>, "commands": [{"cmd", "summary", "reason"}]}`이다. 변이 수 요약은 항목 맨 위가 아니라 `commands`의 명령마다 있다(항목에 `summary` 키는 없다). `reason`은 그 명령으로 재확인하지 못한 까닭이고 했으면 `null`이다.
 - **경로의 기준.** 명령줄에 준 경로(명세, `--tests`, `--evidence`, `--profile`)는 현재 폴더에서 찾고, 명세의 실행 칸 명령만 `base_dir`에서 돈다. `recheck` 명령은 `cwd`를 넘기지 않아 현재 폴더에서 돈다. `select --git-base`와 `view report`는 둘 다 기록 폴더의 파일을 뺀다(`source_changes`).
 - **`markers.by: command`의 `cd`.** 명령이 `cd <폴더>` 한 뒤 `../`로 옆 폴더의 테스트 파일을 가리키면 옮겨 간 폴더에서 경로를 풀어 맞춰 본다(`cd app/web && <실행 도구> ../shared/a.test.js` → `app/shared/a.test.js`). 풀고도 `..`가 남는 낱말은 인정하지 않는다.
+- **`markers.by: command`의 JVM 테스트 선택자.** 명령의 `--tests <선택자>`·`--tests=<선택자>`(Gradle 테스트 거르기)는 패키지와 클래스 이름으로 풀어 `.java`·`.kt`·`.groovy`·`.scala` 파일 경로 끝과 폴더 단위로 맞춘다(`--tests 'pkg.FooTest'`·`'pkg.FooTest.method'`·`'*.FooTest'`·`'pkg.FooTest$Inner'` → `…/pkg/FooTest.java`). 끝 조각은 메서드 이름일 수 있어 빼고도 맞춰 본다. 가운데에 `*`가 남는 넓은 선택자(`pkg.*`)는 인정하지 않는다.
 
 ### 15.9 여러 건을 돌려 보고 드러난 다섯 가지
 

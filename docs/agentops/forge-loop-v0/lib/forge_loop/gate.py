@@ -289,6 +289,44 @@ def _path_parts(text: str) -> List[str]:
     return [part for part in os.path.normpath(text).replace(os.sep, "/").split("/") if part not in ("", ".")]
 
 
+_JVM_TEST_SOURCES = (".java", ".kt", ".groovy", ".scala")
+
+
+def _test_selectors(words: List[str]) -> List[str]:
+    """`--tests <선택자>`·`--tests=<선택자>`로 받은 테스트 선택자(Gradle 테스트 거르기)."""
+    selectors: List[str] = []
+    for index, word in enumerate(words):
+        if word == "--tests" and index + 1 < len(words):
+            selectors.append(words[index + 1])
+        elif word.startswith("--tests="):
+            selectors.append(word[len("--tests="):])
+    return selectors
+
+
+def _selects_test_class(path: str, selector: str) -> bool:
+    """선택자가 그 파일의 테스트 클래스를 가리키는가.
+
+    `pkg.FooTest`·`pkg.FooTest.method`·`*.FooTest`·`FooTest`·`pkg.FooTest$Inner`를 패키지와 클래스 이름으로 풀어
+    파일 경로 끝(`pkg/FooTest.java`)과 폴더 단위로 맞춘다. 끝 조각은 메서드 이름일 수 있어 빼고도 맞춰 본다.
+    가운데에 `*`가 남는 넓은 선택자(`pkg.*`)는 어느 파일인지 말하지 않으므로 인정하지 않는다.
+    """
+    stem, extension = os.path.splitext(path)
+    if extension not in _JVM_TEST_SOURCES:
+        return False
+    name = selector.split("$", 1)[0]
+    if name.startswith("*."):
+        name = name[2:]
+    name = name.rstrip("*")
+    if not name or "*" in name:
+        return False
+    parts = [part for part in name.split(".") if part]
+    target = _path_parts(stem)
+    for size in (len(parts), len(parts) - 1):
+        if 0 < size <= len(target) and target[-size:] == parts[:size]:
+            return True
+    return False
+
+
 def _named_in_command(path: str, command: str) -> bool:
     """명령이 그 테스트 파일을 이름으로 가리키는가.
 
@@ -314,7 +352,7 @@ def _named_in_command(path: str, command: str) -> bool:
             parts = _path_parts(candidate)
             if parts and ".." not in parts and len(parts) <= len(target) and target[-len(parts):] == parts:
                 return True
-    return False
+    return any(_selects_test_class(path, selector) for selector in _test_selectors(words))
 
 
 def check(spec: Dict[str, Any], files: List[str], profile: Dict[str, Any]) -> Dict[str, Any]:

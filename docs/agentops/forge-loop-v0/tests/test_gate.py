@@ -321,6 +321,41 @@ class CoverageByCommandTest(GateCase):
                 result = gate.check(spec, [self.first, self.second], self.profile)
                 self.assertEqual((codes(result["errors"]), result["missing"]), (["G001"], ["TC-1"]))
 
+    def test_a_jvm_test_selector_covers_the_class_file(self) -> None:
+        os.makedirs(os.path.join(self.dir, "svc", "src", "test", "java", "com", "acme", "chat"))
+        delete = self.write(os.path.join("svc", "src", "test", "java", "com", "acme", "chat", "DeleteTest.java"),
+                            "class DeleteTest {}\n")
+        count = self.write(os.path.join("svc", "src", "test", "java", "com", "acme", "chat", "CountTest.kt"),
+                           "class CountTest\n")
+        cases = {
+            "패키지까지": ("./gradlew :svc:test --tests 'com.acme.chat.DeleteTest'", "./gradlew test --tests=*.CountTest"),
+            "메서드까지": ("./gradlew test --tests com.acme.chat.DeleteTest.should_delete",
+                         "./gradlew test --tests 'CountTest.should_count'"),
+            "안쪽 클래스": ("./gradlew test --tests 'com.acme.chat.DeleteTest$WhenEmpty'", "./gradlew test --tests 'CountTest*'"),
+        }
+        for why, (first, second) in cases.items():
+            with self.subTest(why=why):
+                result = gate.check(self.spec(first, second), [delete, count], self.profile)
+                self.assertTrue(result["ok"], result["errors"])
+                self.assertEqual(result["covered"], {"TC-1": [delete], "TC-2": [count]})
+
+    def test_a_jvm_selector_for_another_class_does_not_cover(self) -> None:
+        os.makedirs(os.path.join(self.dir, "svc", "src", "test", "java", "com", "acme", "chat"))
+        delete = self.write(os.path.join("svc", "src", "test", "java", "com", "acme", "chat", "DeleteTest.java"),
+                            "class DeleteTest {}\n")
+        cases = {
+            "다른 클래스": "./gradlew test --tests com.acme.chat.OtherTest",
+            "다른 패키지": "./gradlew test --tests org.other.DeleteTest",
+            "이름이 더 긴 클래스": "./gradlew test --tests '*.SoftDeleteTest'",
+            "넓은 선택자": "./gradlew test --tests 'com.acme.*'",
+            "선택자 없이 이름만": "./gradlew test DeleteTest",
+        }
+        for why, command in cases.items():
+            with self.subTest(why=why):
+                result = gate.check(self.spec(command, "runner run src/count.test.js"), [delete, self.second],
+                                    self.profile)
+                self.assertEqual((codes(result["errors"]), result["missing"]), (["G001"], ["TC-1"]))
+
     def test_markers_in_files_are_not_what_counts_in_this_mode(self) -> None:
         marked = self.write("marked.test.js", "// tc: TC-1, TC-2, TC-9\ntest('x', () => {});\n")
         result = gate.check(self.spec("runner run", "runner run"), [marked], self.profile)
