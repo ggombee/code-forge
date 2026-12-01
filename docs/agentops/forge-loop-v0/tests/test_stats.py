@@ -132,6 +132,10 @@ class FalsePassTest(unittest.TestCase):
         records = [run("R-1", "TC-1", "pass"), {"kind": "finding", "id": "F-1", "found_at": "qa", "class": "impl"}]
         self.assertEqual(stats.false_pass_candidates(records), [])
 
+    def test_finding_no_step_could_catch_is_not_candidate(self) -> None:
+        records = [run("R-1", "TC-1", "pass"), finding("F-1", should_catch="none"), finding("F-2", should_catch="spec")]
+        self.assertEqual([item["finding"] for item in stats.false_pass_candidates(records)], ["F-2"])
+
 
 class EscapesTest(unittest.TestCase):
     def test_counts_by_each_axis_and_cross(self) -> None:

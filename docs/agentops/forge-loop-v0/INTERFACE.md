@@ -306,7 +306,7 @@ forge-loop select [--changed <파일...> | --git-base <ref>] [--profile <파일>
 forge-loop grade --changed <파일...> [--diff <파일>] [--profile <파일>] [--json]
 forge-loop recheck <테스트 파일> --cmd '<명령>' [--max N] [--json]
 forge-loop view <checkpoint|review|summary> <명세> [--profile <파일>]
-forge-loop stats <tc-status|ready|false-pass|escapes|lessons|retire|human|friction> [--spec <명세>] [--profile <파일>] [--before-deploy] [--json]
+forge-loop stats <tc-status|ready|false-pass|escapes|lessons|retire|human|friction> [--spec <명세>] [--profile <파일>...] [--before-deploy] [--json]
 forge-loop doctor [--profile <파일>]
 ```
 
@@ -778,3 +778,12 @@ forge-loop view <checkpoint|review|summary|report> <명세> [--profile <파일>]
 3. **`select --git-base`는 기록 폴더를 뺀다** (`cli._cmd_select`). `verify.source_changes`로 뽑아, 프로젝트 안에 있는 `data_dir` 아래 파일을 바뀐 파일로 세지 않는다. `--changed`로 직접 준 목록은 그대로 쓴다.
 4. **덜 적힌 결함 기록을 받지 않는다** (`ledger.append`의 `_check_complete`). `finding`의 `handled`가 `new-work`면 `new_work`, `asked`면 `question`이 비어 있지 않은 글자여야 한다. 아니면 `ValueError`(「finding 기록에 필수 칸이 없다: <칸>」), `record` 명령은 종료 1이다. 쓸 때만 본다. 이미 적힌 줄은 깨진 줄로 세지 않고 그대로 읽는다.
 5. **승인을 기다리는 작업이 「답해 주실 것」에 나온다** (`views._asks`). 명세 상태가 `draft`면 끝 보고와 `overview`(글·`--json`의 `asks`)의 「답해 주실 것」 맨 앞에 「작업 명세를 승인해 주셔야 한다. 승인 확인 코드: #<12자>」 한 줄이 든다. 코드는 `spec seal`이 내는 값과 같다. `blocked`(막는 질문 미답)인 명세는 질문만 보인다.
+
+## 16. 여러 작업을 돌린 뒤 되돌아보며 고친 것
+
+작업마다 프로필·기록 폴더를 따로 두고 여러 건을 머지까지 돌린 뒤, 기록 전체를 되짚다 막힌 곳을 고쳤다. 앞 절과 다르면 이 절이 맞다.
+
+1. **`stats`는 여러 기록을 합쳐 센다** (`cli._cmd_stats`, `cli._stats_records`). `--profile`을 여러 번 줄 수 있다. 각 프로필의 기록 파일을 읽어 이어 붙이고, 번호가 겹치지 않게 `id`·`lessons`·`from`·`dup_of`의 값 앞에 `<기록 폴더 이름>/`을 붙인다(`unit-a-data/F-1`). 기록 폴더 이름이 겹치면 `<순번>:<이름>/`이다. 같은 기록 폴더를 가리키는 프로필을 두 번 주면 사용 오류(종료 3). `tc-status`·`ready`는 작업 하나의 판정이라 프로필을 둘 이상 주면 사용 오류다. 읽지 못한 줄은 모든 기록 파일의 것을 더해 지금처럼 경고하고 종료 2. 프로필이 하나면 전과 같다(번호를 고치지 않는다). 계기: 같은 `where`의 마찰이 여러 작업의 기록에 한 번씩 있어 `stats friction`(같은 `where` 2번 이상)이 어느 기록에서도 보이지 않았다.
+2. **`false-pass`는 `should_catch: none`인 결함을 세지 않는다** (`stats.false_pass_candidates`). 이 고리의 어느 단계도 잡을 수 없던 결함(같은 작업 중에 찾은 다른 원인의 기존 결함 등)은 앞선 통과가 거짓이었다는 신호가 아니다. 결과의 모양은 그대로다.
+3. **도구가 돌린 실행 기록에 코드 시점을 적는다** (`verify.code_stamp`, `verify._Session.record`, `cli._cmd_run`). `verify`·`run`이 남기는 `run` 기록(`before-fix`·`after-fix`·`regression`·`recheck`, `via: full` 포함)에 `code`(돌린 때의 `HEAD` 커밋 번호)를 적고, 커밋하지 않은 소스 변경(기록 폴더 밖)이 있었으면 `code_dirty: true`를 더한다. 되돌리기 전에 한 번 잰다. 고친 것을 되돌려 돈 기록(`via: base`)에는 `base`(`--base`를 바꾼 커밋 번호)도 적는다. git 저장소가 아니면 적지 않는다. 판정에는 쓰지 않는다. 계기: 기록의 `at`은 적은 시각이라 나중에 몰아 적은 기록에서 머지 전 검증과 머지 뒤 재검증을 가를 수 없었고, 머지 부모를 기준으로 main 끝에서 돌린 재검증이 기록만으로는 드러나지 않았다.
+4. **`doctor`는 실행 파일을 프로젝트 폴더 기준으로 찾는다** (`cli._program_found`). 명령 앞의 `cd <폴더> &&`(여러 번 가능)는 건너뛰고 그 폴더를 기준으로 삼는다. 경로가 든 실행 파일(`./gradlew`)은 PATH가 아니라 그 폴더 기준으로 있는지·실행할 수 있는지 본다. 경로가 없는 이름은 전처럼 PATH에서 찾는다. 계기: `./gradlew`를 호출한 폴더 기준으로 찾아 있는 파일도 「없다」로 나와 `bash ./gradlew`로 고쳐 적어 넘어갔다.

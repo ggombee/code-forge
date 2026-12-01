@@ -264,6 +264,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
 
     seal = spec.fingerprint(loaded)
     planned = {tc.get("id"): str(tc.get("run") or "").strip() for tc in loaded.get("tcs", [])}
+    stamp = verify.code_stamp(context.base_dir, context.ledger_file)
     saved: list[dict] = []
     for tc_id in args.tc:
         record: dict[str, Any] = {
@@ -286,6 +287,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
                 record[key] = getattr(args, key)
         if args.lessons:
             record["lessons"] = args.lessons
+        record.update(stamp)
         saved.append(ledger.append(context.ledger_file, record))
     if args.json:
         _dump(saved)
@@ -622,12 +624,59 @@ def _cmd_review(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+_SPEC_METRICS = ("tc-status", "ready")
+
+
+def _qualified(label: str, record: dict) -> dict:
+    """여러 기록 파일을 합칠 때 번호가 겹치지 않게 기록 폴더 이름을 앞에 붙인다(`<폴더>/F-1`).
+
+    작업마다 기록 폴더를 따로 두면 번호가 폴더마다 F-1부터 시작한다. 교훈 번호(`lessons`·`from`·`dup_of`)도
+    같은 폴더 안의 번호라 함께 붙인다. 그대로 합치면 다른 작업의 L-1이 하나로 세어진다.
+    """
+    def mark(value: Any) -> Any:
+        if isinstance(value, str) and value:
+            return f"{label}/{value}"
+        if isinstance(value, list):
+            return [mark(item) for item in value]
+        return value
+
+    out = dict(record)
+    for key in ("id", "lessons", "from", "dup_of"):
+        if key in out:
+            out[key] = mark(out[key])
+    return out
+
+
+def _stats_records(paths: list[str | None]) -> tuple[_Context, list[dict], int]:
+    """프로필 하나면 그 기록 그대로, 여럿이면 기록 폴더 이름으로 번호를 붙여 합친 것."""
+    if len(paths) == 1:
+        context = _context(paths[0])
+        records, broken = _read_records(context)
+        return context, records, broken
+    contexts = [_context(path) for path in paths]
+    folders = [os.path.dirname(context.ledger_file) for context in contexts]
+    if len(set(folders)) != len(folders):
+        raise _UsageError("같은 기록 폴더를 가리키는 프로필을 두 번 주었다")
+    names = [os.path.basename(folder) for folder in folders]
+    # 기록 폴더 이름이 겹치면(서로 다른 곳의 같은 이름) 번호로 가른다.
+    labels = names if len(set(names)) == len(names) else [f"{index + 1}:{name}" for index, name in enumerate(names)]
+    merged: list[dict] = []
+    broken = 0
+    for label, context in zip(labels, contexts):
+        records, lost = _read_records(context)
+        broken += lost
+        merged.extend(_qualified(label, record) for record in records)
+    return contexts[0], merged, broken
+
+
 def _cmd_stats(args: argparse.Namespace) -> int:
-    context = _context(args.profile)
+    paths: list[str | None] = args.profile or [None]
+    if len(paths) > 1 and args.metric in _SPEC_METRICS:
+        raise _UsageError(f"{args.metric}는 작업 하나의 판정이라 --profile을 하나만 받는다")
+    context, records, broken = _stats_records(paths)
     loaded = _load_spec(args.spec) if args.spec else None
-    if args.metric in ("tc-status", "ready") and loaded is None:
+    if args.metric in _SPEC_METRICS and loaded is None:
         raise _UsageError(f"{args.metric}에는 --spec이 필요하다")
-    records, broken = _read_records(context)
     result: Any
     if args.metric == "tc-status":
         result = stats.tc_status(loaded, records)
@@ -773,8 +822,8 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
         if not command:
             report(False, f"{name}: 명령이 프로필에 없다", fatal=False)
             continue
-        program = command.split()[0]
-        report(shutil.which(program) is not None, f"{name}: `{program}` 실행 파일")
+        program, found = _program_found(command, context.base_dir)
+        report(found, f"{name}: `{program}` 실행 파일")
     report(shutil.which("git") is not None, "git (select --git-base, verify --base에 필요)", fatal=False)
     grade_from = context.policy["approval_from_grade"]
     _out(f"참고 시작 전에 사람 승인이 필요한 등급: {grade_from} 이상(approval.required_from_grade). 그 아래는 승인 없이 진행하고 기준이 바뀌면 끝 보고에 보인다")
@@ -789,6 +838,27 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
         _out("참고 승인에 승인 확인 코드를 요구하지 않는다(approval.require_seal)")
     _out("참고 쓸 수 있는 엔진(목표 지속 기능 등)은 이 도구가 알지 못한다. 지금 쓰는 에이전트 도구에서 확인한다")
     return EXIT_FAIL if problems else EXIT_OK
+
+
+def _program_found(command: str, base_dir: str) -> tuple[str, bool]:
+    """명령의 실행 파일과 찾았는지. 명령은 프로젝트 폴더에서 돈다(`verify`·`run`과 같다).
+
+    앞의 `cd <폴더> &&`는 건너뛰고 그 폴더를 기준으로 삼는다. `./gradlew`처럼 경로가 든 실행 파일은
+    PATH가 아니라 그 폴더 기준으로 찾는다. 호출한 폴더 기준으로 찾으면 있는 파일도 「없다」로 나온다.
+    """
+    try:
+        tokens = shlex.split(command)
+    except ValueError:
+        tokens = command.split()
+    where = base_dir
+    while len(tokens) >= 4 and tokens[0] == "cd" and tokens[2] == "&&":
+        where = os.path.join(where, tokens[1])
+        tokens = tokens[3:]
+    program = tokens[0] if tokens else command
+    if os.sep in program:
+        path = os.path.join(where, program)
+        return program, os.path.isfile(path) and os.access(path, os.X_OK)
+    return program, shutil.which(program) is not None
 
 
 def _build_parser() -> _Parser:
@@ -922,7 +992,8 @@ def _build_parser() -> _Parser:
         "metric", choices=("tc-status", "ready", "false-pass", "escapes", "lessons", "retire", "human", "friction")
     )
     stats_parser.add_argument("--spec")
-    stats_parser.add_argument("--profile")
+    stats_parser.add_argument("--profile", action="append",
+                              help="여러 번 주면 그 기록들을 합쳐 센다(tc-status·ready 제외). 번호 앞에 기록 폴더 이름이 붙는다")
     stats_parser.add_argument("--json", action="store_true")
     stats_parser.add_argument("--before-deploy", action="store_true", help="ready 전용: 배포 뒤·주기 TC를 빼고 판정")
     stats_parser.set_defaults(handler=_cmd_stats)

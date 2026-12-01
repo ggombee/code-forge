@@ -513,7 +513,9 @@ def false_pass_candidates(records: list[dict]) -> list[dict]:
         if kind == "run":
             if work and record.get("outcome") == "pass" and _is_result_run(record):
                 passes_by_work.setdefault(work, []).append(record)
-        elif kind == "finding" and work:
+        elif kind == "finding" and work and _text(record.get("should_catch")) != "none":
+            # `should_catch: none`은 이 고리의 어느 단계도 잡을 수 없던 결함(같은 작업 중에 찾은 다른 원인의 기존 결함 등)이다.
+            # 그 앞의 통과가 거짓이었다는 신호가 아니다.
             wanted = set(as_list(record.get("tc")))
             passed = [
                 _text(run.get("id")) or "(id 없음)"

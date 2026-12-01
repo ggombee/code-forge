@@ -217,6 +217,44 @@ class ViewStatsTest(CliTestCase):
                 self.assertEqual(done.returncode, 2, "잘린 줄이 실패 기록일 수 있다. 통과로 끝내지 않는다")
                 self.assertIn("읽지 못한 줄", done.stderr)
 
+    def unit_profile(self, name: str) -> str:
+        """작업마다 따로 둔 프로필과 기록 폴더(`<name>-data`)."""
+        path = self.write(f"{name}-profile.json", json.dumps({"data_dir": f"{name}-data"}))
+        return path
+
+    def test_stats_add_up_ledgers_of_several_units(self) -> None:
+        first, second = self.unit_profile("unit-a"), self.unit_profile("unit-b")
+        for path, work in ((first, "W-a"), (second, "W-b")):
+            for record in (
+                {"kind": "friction", "where": "게시 절차", "note": f"{work}: 끝 판정을 보지 않고 게시했다"},
+                {"kind": "run", "work": work, "spec": "v1", "tc": "TC-1", "phase": "after-fix", "outcome": "pass",
+                 "lessons": ["L-1"], "evidence": "x.log"},
+                {"kind": "finding", "work": work, "found_at": "alpha", "class": "missing-criteria", "should_catch": "spec"},
+                {"kind": "lesson", "id": "L-1", "from": ["F-1"], "change": f"{work}의 교훈", "status": "draft"},
+            ):
+                done = run_cli("record", "--profile", path, "--json", json.dumps(record, ensure_ascii=False))
+                self.assertEqual(done.returncode, 0, done.stderr)
+        each = json.loads(run_cli("stats", "friction", "--profile", first, "--json").stdout)
+        self.assertEqual(each, [], "기록 폴더 하나만 보면 같은 마찰이 한 번뿐이다")
+        both = ("--profile", first, "--profile", second, "--json")
+        hot = json.loads(run_cli("stats", "friction", *both).stdout)
+        self.assertEqual([(item["where"], item["count"]) for item in hot], [("게시 절차", 2)])
+        lessons = json.loads(run_cli("stats", "lessons", *both).stdout)
+        self.assertEqual(lessons, {"unit-a-data/L-1": {"used": 1, "caught": 0},
+                                   "unit-b-data/L-1": {"used": 1, "caught": 0}},
+                         "폴더마다 따로 매긴 교훈 번호를 하나로 세지 않는다")
+        escapes = json.loads(run_cli("stats", "escapes", *both).stdout)
+        self.assertEqual(escapes["by_found_at"], {"alpha": 2})
+        false_pass = json.loads(run_cli("stats", "false-pass", *both).stdout)
+        self.assertEqual([item["finding"] for item in false_pass], ["unit-a-data/F-1", "unit-b-data/F-1"])
+
+    def test_judging_one_unit_takes_one_profile(self) -> None:
+        first, second = self.unit_profile("unit-a"), self.unit_profile("unit-b")
+        done = run_cli("stats", "ready", "--spec", READY_SPEC, "--profile", first, "--profile", second)
+        self.assertEqual(done.returncode, 3, done.stdout + done.stderr)
+        again = run_cli("stats", "friction", "--profile", first, "--profile", first)
+        self.assertEqual(again.returncode, 3, "같은 기록을 두 번 세지 않는다")
+
 
 class RunTest(CliTestCase):
     WORK = "W-20260101-delete-count"
@@ -511,6 +549,19 @@ class DoctorTest(CliTestCase):
         self.write_profile({"runners": {"unit": "no-such-runner-forge-loop --all"}})
         self.assertEqual(run_cli("doctor", "--profile", self.profile).returncode, 1)
 
+    def test_a_relative_program_is_looked_up_in_the_project_folder(self) -> None:
+        for name in ("gradlew", "app/run.sh"):
+            path = self.write(name, "#!/bin/sh\nexit 0\n")
+            os.chmod(path, 0o755)
+        elsewhere = tempfile.mkdtemp(prefix="forge-loop-cwd-")
+        self.addCleanup(shutil.rmtree, elsewhere, True)
+        self.write_profile({"runners": {"unit": "./gradlew test", "integration": "cd app && ./run.sh --all"}})
+        found = run_cli("doctor", "--profile", self.profile, cwd=elsewhere)
+        self.assertEqual(found.returncode, 0, found.stdout)
+        self.write_profile({"runners": {"unit": "cd app && ./gradlew test"}})
+        self.assertEqual(run_cli("doctor", "--profile", self.profile, cwd=elsewhere).returncode, 1,
+                         "cd 뒤의 폴더에 없는 실행 파일은 찾지 못한 것이다")
+
     def test_broken_profile_is_reported(self) -> None:
         with open(self.profile, "w", encoding="utf-8") as handle:
             handle.write("{broken")
@@ -755,6 +806,23 @@ class VerifyBaseTest(VerifyTestCase):
         later = lines[next(index for index, line in enumerate(lines) if line["kind"] == "review"):]
         self.assertTrue([line for line in later if line.get("phase") == "before-fix" and line["outcome"] == "fail"],
                         "평가 뒤에도 고친 것을 빼고 실패를 다시 봤다. 그 실패는 기대한 결과다")
+
+    def test_runs_carry_the_commit_they_ran_at_and_the_base_they_took_out(self) -> None:
+        head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=self.folder, check=True, capture_output=True,
+                              text=True).stdout.strip()
+        self.assertEqual(self.verify("--base", "HEAD").returncode, 0)
+        runs = [line for line in self.ledger_lines() if line["kind"] == "run" and line.get("phase") != "gate"]
+        self.assertTrue(runs)
+        self.assertEqual({(line["code"], line.get("code_dirty")) for line in runs}, {(head, True)},
+                         "고친 것이 커밋되지 않은 채 돌았다")
+        self.assertEqual({line.get("base") for line in runs if line.get("via") == "base"}, {head})
+        self.assertEqual({line.get("base") for line in runs if line.get("via") != "base"}, {None})
+        self.write(".gitignore", "__pycache__/\n")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "fix")
+        self.assertEqual(self.verify().returncode, 0)
+        latest = [line for line in self.ledger_lines() if line.get("phase") == "after-fix"][-1]
+        self.assertNotIn("code_dirty", latest, "커밋한 뒤에는 작업 폴더가 커밋과 같다")
 
 
 class DirectCheckTest(VerifyTestCase):

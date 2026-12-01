@@ -147,6 +147,9 @@ class _Session:
         # 목록이면 기록을 바로 쓰지 않고 모아 둔다. 고친 것을 되돌려 돌리는 동안의 결과는
         # 파일이 제대로 돌아온 것을 확인한 뒤에만 기록으로 남는다.
         self.held: Optional[List[Dict[str, Any]]] = None
+        # 기록마다 붙이는 코드 시점(`code_stamp`)과, 고친 것을 되돌려 돌리는 동안의 기준 커밋.
+        self.stamp: Dict[str, Any] = {}
+        self.base: Optional[str] = None
 
     def record(self, tc_id: str, phase: str, outcome: str, **extra: Any) -> None:
         record: Dict[str, Any] = {
@@ -159,6 +162,9 @@ class _Session:
         if phase in _PROOF_PHASES and self.files_of.get(tc_id):
             record["files"] = dict(self.files_of[tc_id])
         record.update({key: value for key, value in extra.items() if value is not None})
+        record.update(self.stamp)
+        if self.base:
+            record["base"] = self.base
         if self.held is not None:
             self.held.append(record)
         else:
@@ -260,6 +266,22 @@ def source_changes(base_dir: str, commit: str, ledger_file: str, until: Optional
     return [name for name in changed if not _is_kept(name, [data_dir])]
 
 
+def code_stamp(base_dir: str, ledger_file: str) -> Dict[str, Any]:
+    """실행 기록에 붙일 코드 시점: `{"code": <HEAD 커밋>}`, 커밋하지 않은 소스 변경이 있으면 `"code_dirty": True`.
+
+    기록의 `at`은 적은 시각이라 나중에 몰아 적으면 실행 시점을 말해 주지 못한다. 어느 코드에서 돌았는지를
+    커밋으로 남겨야 머지 뒤 재검증과 머지 전 검증, 평가자가 본 코드(`review --code`)를 기록끼리 맞춰 볼 수 있다.
+    git 저장소가 아니면 빈 dict.
+    """
+    head = resolve_commit(base_dir, "HEAD")
+    if head is None:
+        return {}
+    stamp: Dict[str, Any] = {"code": head}
+    if source_changes(base_dir, head, ledger_file):
+        stamp["code_dirty"] = True
+    return stamp
+
+
 def bad_evidence(loaded: Dict[str, Any], records: List[Dict[str, Any]], base_dir: str) -> List[str]:
     """끝 판정을 정하는 직접 확인·평가 기록 가운데 증거 파일이 없어졌거나 바뀐 것의 기록 번호.
 
@@ -328,6 +350,8 @@ def run(loaded: Dict[str, Any], tests: List[str], profile: Dict[str, Any], ledge
         return dict(result, stopped="gate")
 
     session = _Session(loaded, ledger_file, base_dir, timeout, change, lessons, empty_run)
+    # 되돌리기 전에 잰다. 되돌리는 동안의 작업 폴더는 커밋과 다르게 보인다.
+    session.stamp = code_stamp(base_dir, ledger_file)
     session.files_of = {
         tc_id: {_inside(base_dir, path): checked["files"][path] for path in paths if path in checked.get("files", {})}
         for tc_id, paths in checked.get("covered", {}).items()
@@ -358,6 +382,7 @@ def run(loaded: Dict[str, Any], tests: List[str], profile: Dict[str, Any], ledge
                 return [dict(session.run_group(command, tcs, lambda tc: "before-fix", "base"), phase="before-fix")
                         for command, tcs in _groups(fresh)]
             session.held = []
+            session.base = commit
             try:
                 reverted = revert.run_with_base(swap, without_the_fix)
             except (ValueError, OSError) as error:
@@ -372,6 +397,8 @@ def run(loaded: Dict[str, Any], tests: List[str], profile: Dict[str, Any], ledge
                 result["runs"].extend(reverted)
                 result["base"] = {"used": True, "ref": base_ref,
                                   "reverted": sorted(os.path.relpath(path, base_dir) for path in swap)}
+            finally:
+                session.base = None
 
     phase_after = lambda tc: "after-fix" if (tc.get("row") or "new") in _NEW_ROWS else "regression"  # noqa: E731
     for command, tcs in _groups(targets):

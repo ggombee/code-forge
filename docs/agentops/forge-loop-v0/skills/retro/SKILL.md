@@ -47,7 +47,8 @@ forge-loop record --profile forge-loop.json --json '{"kind":"finding","work":"W-
 
 - 같은 결함의 재실행, 재오픈, 중복 등록은 한 건이다. 새 `finding`을 적되 `dup_of`에 처음 것의 번호를 넣는다. `dup_of`가 있는 것은 세지 않는다.
 - 반복은 「같은 갈래 + 같은 `missing`(없었던 TC 유형이나 잘못 고른 종류)」이 서로 다른 결함에서 나온 횟수다. 화면이 달라도 같으면 반복이다.
-- `forge-loop stats escapes`로 `found_at × should_catch × class × layer` 분포를 본다. `forge-loop stats false-pass`로 통과 기록 뒤에 결함이 나온 TC를 본다.
+- `forge-loop stats escapes`로 `found_at × should_catch × class × layer` 분포를 본다. `forge-loop stats false-pass`로 통과 기록 뒤에 결함이 나온 TC를 본다(`should_catch: none`은 빠진다).
+- 작업마다 기록 폴더를 따로 두었으면 `--profile`을 작업 수만큼 주어 합쳐 센다(`stats friction --profile a.json --profile b.json`). 기록 하나만 보면 여러 작업에 한 번씩 나온 같은 마찰·같은 갈래가 반복으로 보이지 않는다.
 
 | 횟수 | 하는 일 |
 |---|---|
