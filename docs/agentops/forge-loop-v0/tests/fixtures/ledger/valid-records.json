@@ -13,5 +13,8 @@
   {"kind": "finding", "found_at": "self", "class": "impl", "work": "W-20260101-delete-count", "summary": "빈 목록에서 건수가 음수가 된다", "handled": "new-work", "new_work": "W-20260102-empty-count"},
   {"kind": "run", "work": "W-20260101-delete-count", "spec": "v1", "tc": "TC-2", "outcome": "pass", "phase": "after-fix", "by": "agent", "evidence": ["evidence/tc-2.png"], "note": "삭제 움직임이 끊기지 않았다"},
   {"kind": "review", "work": "W-20260101-delete-count", "spec": "v1", "seal": "e7bb5a1a7388", "outcome": "fail", "reviewer": "다른 문맥의 평가자", "note": "같은 원인이 목록 정렬에도 남아 있다", "evidence": ["evidence/review-1.md"], "findings": 1},
-  {"kind": "review", "work": "W-20260101-delete-count", "spec": "v1", "seal": "e7bb5a1a7388", "outcome": "blocked", "reviewer": "작업한 에이전트", "note": "평가자를 띄울 수 없었다"}
+  {"kind": "review", "work": "W-20260101-delete-count", "spec": "v1", "seal": "e7bb5a1a7388", "outcome": "blocked", "reviewer": "작업한 에이전트", "note": "평가자를 띄울 수 없었다"},
+  {"kind": "link", "work": "W-20260101-delete-count", "role": "record", "path": "/notes/delete-count.md"},
+  {"kind": "step", "work": "W-20260101-delete-count", "event": "plan", "entry": "test-only", "stages": ["verify", "report"]},
+  {"kind": "step", "work": "W-20260101-delete-count", "event": "deviate", "stage": "verify", "note": "루프 밖에서 손으로 확인했다"}
 ]

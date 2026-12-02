@@ -76,5 +76,12 @@
   {"why": "review: findings가 참·거짓", "record": {"kind": "review", "work": "W-1", "spec": "v1", "seal": "0123456789ab", "outcome": "fail", "reviewer": "평가자", "note": "고칠 것 있음", "findings": true}},
 
   {"why": "id가 글자가 아님", "record": {"kind": "friction", "where": "spec.tc-table", "note": "칸이 모자란다", "id": 7}},
-  {"why": "at이 빈칸", "record": {"kind": "friction", "where": "spec.tc-table", "note": "칸이 모자란다", "at": ""}}
+  {"why": "at이 빈칸", "record": {"kind": "friction", "where": "spec.tc-table", "note": "칸이 모자란다", "at": ""}},
+
+  {"why": "link: 모르는 role", "record": {"kind": "link", "work": "W-1", "role": "notes", "path": "/notes/w1.md"}},
+  {"why": "link: path 없음", "record": {"kind": "link", "work": "W-1", "role": "record"}},
+  {"why": "step: plan에 stages 없음", "record": {"kind": "step", "work": "W-1", "event": "plan", "entry": "impl"}},
+  {"why": "step: 건너뜀에 이유 없음", "record": {"kind": "step", "work": "W-1", "event": "skip", "stage": "review"}},
+  {"why": "step: 진입에 단계 없음", "record": {"kind": "step", "work": "W-1", "event": "enter"}},
+  {"why": "step: 모르는 event", "record": {"kind": "step", "work": "W-1", "event": "pause"}}
 ]

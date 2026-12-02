@@ -62,7 +62,7 @@ class AppendTest(LedgerTestCase):
         stored = [ledger.append(self.path, record) for record in records]
         self.assertEqual([item["id"] for item in stored],
                          ["R-1", "R-2", "R-3", "F-1", "F-2", "L-1", "H-1", "H-2", "P-1", "X-1", "B-1", "F-3", "R-4",
-                          "V-1", "V-2"])
+                          "V-1", "V-2", "K-1", "S-1", "S-2"])
         for original, saved in zip(records, stored):
             self.assertRegex(saved["at"], AT_RE)
             for key, value in original.items():
@@ -222,7 +222,7 @@ class ReadTest(LedgerTestCase):
         for record in load_fixture("valid-records.json"):
             ledger.append(self.path, record)
         records, errors = ledger.read_with_errors(self.path)
-        self.assertEqual(len(records), 15)
+        self.assertEqual(len(records), 18)
         self.assertEqual(errors, [])
 
     def test_invalid_utf8_line_is_skipped(self) -> None:

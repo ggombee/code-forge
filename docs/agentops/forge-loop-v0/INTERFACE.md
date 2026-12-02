@@ -787,3 +787,27 @@ forge-loop view <checkpoint|review|summary|report> <명세> [--profile <파일>]
 2. **`false-pass`는 `should_catch: none`인 결함을 세지 않는다** (`stats.false_pass_candidates`). 이 고리의 어느 단계도 잡을 수 없던 결함(같은 작업 중에 찾은 다른 원인의 기존 결함 등)은 앞선 통과가 거짓이었다는 신호가 아니다. 결과의 모양은 그대로다.
 3. **도구가 돌린 실행 기록에 코드 시점을 적는다** (`verify.code_stamp`, `verify._Session.record`, `cli._cmd_run`). `verify`·`run`이 남기는 `run` 기록(`before-fix`·`after-fix`·`regression`·`recheck`, `via: full` 포함)에 `code`(돌린 때의 `HEAD` 커밋 번호)를 적고, 커밋하지 않은 소스 변경(기록 폴더 밖)이 있었으면 `code_dirty: true`를 더한다. 되돌리기 전에 한 번 잰다. 고친 것을 되돌려 돈 기록(`via: base`)에는 `base`(`--base`를 바꾼 커밋 번호)도 적는다. git 저장소가 아니면 적지 않는다. 판정에는 쓰지 않는다. 계기: 기록의 `at`은 적은 시각이라 나중에 몰아 적은 기록에서 머지 전 검증과 머지 뒤 재검증을 가를 수 없었고, 머지 부모를 기준으로 main 끝에서 돌린 재검증이 기록만으로는 드러나지 않았다.
 4. **`doctor`는 실행 파일을 프로젝트 폴더 기준으로 찾는다** (`cli._program_found`). 명령 앞의 `cd <폴더> &&`(여러 번 가능)는 건너뛰고 그 폴더를 기준으로 삼는다. 경로가 든 실행 파일(`./gradlew`)은 PATH가 아니라 그 폴더 기준으로 있는지·실행할 수 있는지 본다. 경로가 없는 이름은 전처럼 PATH에서 찾는다. 계기: `./gradlew`를 호출한 폴더 기준으로 찾아 있는 파일도 「없다」로 나와 `bash ./gradlew`로 고쳐 적어 넘어갔다.
+
+## 17. 흐름 기록·재개·마감 (설계 토론 뒤의 추가)
+
+상태를 따로 저장하지 않는다. 명세 검사·끝 판정·아래 두 기록 종류에서 매번 계산한다(`flow` 모듈).
+
+기록 종류 둘을 더했다. 기존 `run`은 TC 결과와 증거를 요구해 단계 사건을 담을 수 없어서 얹지 않았다.
+
+| 종류 | 필수 칸 | 뜻 |
+|---|---|---|
+| `link` (`K-n`) | `work`, `role`(`handoff`·`record`·`worktree`·`branch`·`workdir`), `path` | 작업에 핸드오프 문서·건별 기록·그 작업이 만든 산출물을 잇는다. 문서는 역할마다 마지막 것이 현재 값이고, 산출물은 등록한 것 전부가 정리 대상이다 |
+| `step` (`S-n`) | `work`, `event` | `plan`(`entry`, `stages`), `enter`·`exit`(`stage`), `skip`·`deviate`(`stage`, `note`), `return`, `wait`·`cancel`(`note`), `resume` |
+
+명령.
+
+- `forge-loop link <작업> --role <역할> --path <경로>`: 브랜치가 아니면 절대 경로로 적는다.
+- `forge-loop step <작업> --event <사건> [--stage] [--note] [--skill] [--spec] [--entry] [--stages] [--screen]`: `plan`은 진입 방식의 기대 단계를 적는다(`flow.expected_stages`). `impl`은 명세·구현·검증·평가·게시·끝 대조·요약·정리, `test-only`는 검증·보고, `retro`는 증거·회고, `handoff`는 인계·재개 확인, `spec-revise`는 `--stages`로 영향받는 단계만. 화면 변경(`--screen`)이면 검증 앞에 화면 비교가 들어간다.
+- `forge-loop next <명세> [--json]`: 상태(`invalid`·`blocked`·`awaiting-approval`·`ready`·`running`·`verified`·`reviewed`·`published`·`confirmed`·`cancelled`), 기다리는 것, 기록된 차선·엔진, 핸드오프·건별 기록 경로, 남은 단계, 다음 행동. 다음 행동은 체크포인트의 「다음 한 단계」와 같은 계산이고, 풀리지 않은 대기·돌아오지 않은 이탈이 있으면 그것이 먼저다.
+- `forge-loop close <작업> [--json]`: 기대 단계와 실제 기록, 건너뜀, 돌아오지 않은 이탈, 마찰 건수, 등록한 산출물, 마감 순서. 이상이 없으면 종료 0, 있으면 2.
+
+상태를 정하는 법(`flow.state`). 중단 기록이 있으면 `cancelled`. 명세가 `draft`거나 풀리지 않은 `wait`가 있으면 `awaiting-approval`. 끝 판정이 아직이면, 남은 이유가 따로 평가뿐일 때 `verified`, 그 밖에는 실행이나 단계 진입이 있으면 `running`, 없으면 `ready`. 끝 판정이 났으면 게시 기록이 없을 때 `reviewed`, 있을 때 배포 뒤 확인이 남았으면 `published`, 아니면 `confirmed`.
+
+이미 있던 것으로 채운 자리. 명세 승인 대기는 `spec lint`의 `draft`, 게시 전 관문은 `stats ready --before-deploy`(종료 2면 게시하지 않는다), 평가 뒤 바뀐 코드는 `review --code`와 증거 대조, 루프 밖 직접 확인의 편입은 `check`다. 새 상태 기계를 따로 두지 않았다.
+
+막지 못하는 것. `step` 기록은 그 단계를 했다는 선언이다. 제대로 했는지는 산출물과 다시 돌린 결과로 본다. 기록이 없으면 통과가 아니라 미확인이다.

@@ -841,3 +841,13 @@ def overview(specs: Sequence[dict], records: list[dict], broken: int = 0, requir
     """여러 건 요약 한 장. 끝 보고와 같이 도구 안의 낱말을 쓰지 않는다."""
     return overview_text(overview_data(
         specs, records, broken, require_seal, changed_tests, approval_from_grade, review_from_grade, bad_evidence))
+
+
+def flow_inputs(spec: dict, records: list[dict], broken: int = 0, require_seal: bool = False,
+                changed_tests: Sequence[str] = (), approval_from_grade: int = 0,
+                review_from_grade: Optional[int] = None, bad_evidence: Sequence[str] = ()) -> dict:
+    """`forge-loop next`가 쓰는 재료. 체크포인트의 「다음 한 단계」와 같은 계산을 쓴다."""
+    d = _Digest(spec, records, broken, require_seal, changed_tests, approval_from_grade, review_from_grade,
+                bad_evidence)
+    return {"work": d.work, "meta": d.meta, "spec_status": d.state, "ready": d.ready,
+            "next_step": _next_step(d), "has_runs": bool(d.result_runs)}

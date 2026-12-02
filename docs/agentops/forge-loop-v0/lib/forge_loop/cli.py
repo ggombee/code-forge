@@ -12,7 +12,8 @@ import shutil
 import sys
 from typing import Any, Callable, NamedTuple, NoReturn, Sequence
 
-from . import __version__, gate, grade, ledger, profile, recheck, runner, selection, spec, stats, verify, views
+from . import (__version__, flow, gate, grade, ledger, profile, recheck, runner, selection, spec, stats, verify,
+               views)
 
 EXIT_OK = 0
 EXIT_FAIL = 1
@@ -861,6 +862,74 @@ def _program_found(command: str, base_dir: str) -> tuple[str, bool]:
     return program, shutil.which(program) is not None
 
 
+def _append(context: _Context, record: dict) -> int:
+    try:
+        saved = ledger.append(context.ledger_file, record)
+    except ValueError as error:
+        _err(f"기록하지 않았다: {error}")
+        return EXIT_FAIL
+    _dump(saved)
+    return EXIT_OK
+
+
+def _cmd_link(args: argparse.Namespace) -> int:
+    """작업에 문서나 산출물을 잇는다. 문서는 역할마다 마지막에 적은 것이 현재 값이다."""
+    context = _context(args.profile)
+    path = args.path
+    # 브랜치는 이름이고 나머지는 경로다. 경로는 어느 폴더에서 불러도 같은 값이 남게 절대 경로로 적는다.
+    if args.role != "branch":
+        path = os.path.abspath(path)
+    return _append(context, {"kind": "link", "work": args.work, "role": args.role, "path": path})
+
+
+def _cmd_step(args: argparse.Namespace) -> int:
+    """단계의 계획·진입·종료·건너뜀, 이탈·복귀·대기·재개·중단을 남긴다."""
+    context = _context(args.profile)
+    record: dict[str, Any] = {"kind": "step", "work": args.work, "event": args.event}
+    if args.event == "plan":
+        if not args.entry:
+            raise _UsageError("plan에는 --entry가 있어야 한다")
+        stages = [item.strip() for item in (args.stages or "").split(",") if item.strip()]
+        try:
+            record["stages"] = flow.expected_stages(args.entry, screen=args.screen, stages=stages)
+        except ValueError as error:
+            raise _UsageError(str(error)) from error
+        record["entry"] = args.entry
+    for name in ("stage", "note", "skill", "spec"):
+        value = getattr(args, name)
+        if value:
+            record[name] = value
+    return _append(context, record)
+
+
+def _cmd_next(args: argparse.Namespace) -> int:
+    """재개할 때 읽는 한 장: 상태, 기다리는 것, 기록된 차선·엔진, 문서 경로, 다음 행동."""
+    context = _context(args.profile)
+    loaded = _load_spec(args.spec)
+    records, broken = _read_records(context)
+    inputs = views.flow_inputs(loaded, records, broken=broken, changed_tests=_changed_tests(context, loaded, records),
+                               bad_evidence=_bad_evidence(context, loaded, records), **context.rules)
+    info = flow.next_info(inputs["work"], inputs["meta"], inputs["spec_status"], inputs["ready"], records,
+                          inputs["next_step"], inputs["has_runs"])
+    if args.json:
+        _dump(info)
+    else:
+        _out(flow.next_text(info))
+    return EXIT_NOT_READY if broken else EXIT_OK
+
+
+def _cmd_close(args: argparse.Namespace) -> int:
+    """건을 끝낼 때의 대조. 이상이 있으면 종료 2다(사건으로 기록하고 처리 상태를 적은 뒤 마감한다)."""
+    context = _context(args.profile)
+    records, broken = _read_records(context)
+    data = flow.close_summary(args.work, records)
+    if args.json:
+        _dump(data)
+    else:
+        _out(flow.close_text(data))
+    return EXIT_OK if data["clean"] and not broken else EXIT_NOT_READY
+
+
 def _build_parser() -> _Parser:
     parser = _Parser(prog="forge-loop", description="기준(AC)·확인 방법(TC)·검사·되먹임 고리를 돌리는 도구")
     parser.add_argument("--version", action="version", version=f"forge-loop {__version__}")
@@ -997,6 +1066,40 @@ def _build_parser() -> _Parser:
     stats_parser.add_argument("--json", action="store_true")
     stats_parser.add_argument("--before-deploy", action="store_true", help="ready 전용: 배포 뒤·주기 TC를 빼고 판정")
     stats_parser.set_defaults(handler=_cmd_stats)
+
+    link = commands.add_parser("link", help="작업에 핸드오프 문서·건별 기록·산출물(작업 트리·브랜치·작업 폴더)을 잇는다")
+    link.add_argument("work")
+    link.add_argument("--role", required=True, choices=("handoff", "record", "worktree", "branch", "workdir"))
+    link.add_argument("--path", required=True, help="문서나 폴더의 경로. 브랜치는 이름")
+    link.add_argument("--profile")
+    link.set_defaults(handler=_cmd_link)
+
+    step = commands.add_parser("step", help="단계의 계획·진입·종료·건너뜀과 이탈·복귀·대기·재개·중단을 남긴다")
+    step.add_argument("work")
+    step.add_argument("--event", required=True,
+                      choices=("plan", "enter", "exit", "skip", "deviate", "return", "wait", "resume", "cancel"))
+    step.add_argument("--stage")
+    step.add_argument("--note", help="건너뜀·이탈·대기·중단의 이유")
+    step.add_argument("--skill", help="그 단계를 맡은 스킬 이름")
+    step.add_argument("--spec", help="명세 버전")
+    step.add_argument("--entry", choices=("impl", "spec-revise", "test-only", "retro", "handoff"),
+                      help="plan 전용: 진입 방식")
+    step.add_argument("--stages", help="plan 전용: 쉼표로 나눈 단계 목록(주면 진입 방식의 기본 목록 대신 쓴다)")
+    step.add_argument("--screen", action="store_true", help="plan 전용: 화면 변경이면 화면 비교 단계를 더한다")
+    step.add_argument("--profile")
+    step.set_defaults(handler=_cmd_step)
+
+    next_parser = commands.add_parser("next", help="지금 상태와 다음 행동 하나(재개할 때 먼저 읽는다)")
+    next_parser.add_argument("spec")
+    next_parser.add_argument("--profile")
+    next_parser.add_argument("--json", action="store_true")
+    next_parser.set_defaults(handler=_cmd_next)
+
+    close = commands.add_parser("close", help="건을 끝낼 때의 대조: 기대 단계·실제 기록·이탈·등록한 산출물")
+    close.add_argument("work")
+    close.add_argument("--profile")
+    close.add_argument("--json", action="store_true")
+    close.set_defaults(handler=_cmd_close)
 
     doctor = commands.add_parser("doctor", help="환경 점검")
     doctor.add_argument("--profile")

@@ -12,7 +12,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 ID_PREFIXES: Dict[str, str] = {
     "run": "R", "finding": "F", "lesson": "L", "human": "H", "publish": "P", "friction": "X", "baseline": "B",
-    "review": "V",
+    "review": "V", "link": "K", "step": "S",
 }
 
 REQUIRED: Dict[str, Tuple[str, ...]] = {
@@ -24,6 +24,10 @@ REQUIRED: Dict[str, Tuple[str, ...]] = {
     "friction": ("where", "note"),
     "baseline": ("work", "spec", "seal", "criteria"),
     "review": ("work", "spec", "seal", "outcome", "reviewer", "note"),
+    # 작업에 문서(핸드오프·건별 기록)와 그 작업이 만든 산출물(작업 트리·브랜치·작업 폴더)을 잇는다.
+    "link": ("work", "role", "path"),
+    # 단계의 계획·진입·종료·건너뜀과 이탈·복귀·대기·재개·중단. 상태는 여기서 계산하고 따로 저장하지 않는다.
+    "step": ("work", "event"),
 }
 
 # 필수 칸이든 선택 칸이든, 값이 있으면 여기 적힌 것 중 하나여야 한다.
@@ -50,6 +54,11 @@ ALLOWED: Dict[str, Dict[str, Tuple[str, ...]]] = {
     "friction": {},
     "baseline": {},
     "review": {"outcome": ("pass", "fail", "blocked")},
+    "link": {"role": ("handoff", "record", "worktree", "branch", "workdir")},
+    "step": {
+        "event": ("plan", "enter", "exit", "skip", "deviate", "return", "wait", "resume", "cancel"),
+        "entry": ("impl", "spec-revise", "test-only", "retro", "handoff"),
+    },
 }
 
 # 처리 방법마다 뒤에 읽을 사람이 꼭 필요한 칸. 쓸 때만 본다(이미 적힌 줄은 그대로 읽는다).
@@ -130,6 +139,20 @@ def validate(record: dict) -> None:
         findings = record.get("findings")
         if findings is not None and (isinstance(findings, bool) or not isinstance(findings, int) or findings < 0):
             raise ValueError(f"review 기록의 findings는 0 이상의 정수여야 한다(적힌 값: {findings!r})")
+    if kind == "step":
+        event = record["event"]
+        if event == "plan":
+            stages = record.get("stages")
+            if (not isinstance(stages, list) or not stages
+                    or any(not isinstance(item, str) or not item.strip() for item in stages)):
+                raise ValueError("step 기록의 plan에는 비어 있지 않은 글자들의 stages 목록이 있어야 한다")
+            if _is_blank(record.get("entry")):
+                raise ValueError("step 기록에 필수 칸이 없다: entry")
+        if event in ("enter", "exit", "skip", "deviate") and _is_blank(record.get("stage")):
+            raise ValueError("step 기록에 필수 칸이 없다: stage")
+        # 건너뜀·이탈·대기·중단은 이유가 없으면 뒤에 읽는 사람이 정당한 예외인지 가릴 수 없다.
+        if event in ("skip", "deviate", "wait", "cancel") and _is_blank(record.get("note")):
+            raise ValueError("step 기록에 필수 칸이 없다: note")
 
     for name in ("id", "at"):
         value = record.get(name)
