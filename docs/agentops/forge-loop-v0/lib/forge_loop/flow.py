@@ -12,8 +12,9 @@ DOC_ROLES = ("handoff", "record")
 ARTIFACT_ROLES = ("worktree", "branch", "workdir")
 
 # 진입 방식마다 기대하는 단계. `spec-revise`는 영향받는 단계만 다시 요구하므로 부르는 쪽이 단계를 준다.
+# 마감(대조·요약·정리)은 단계로 세지 않는다. `close`가 그 대조이고, 자기가 끝났다는 기록을 자기가 요구할 수 없다.
 ENTRY_STAGES: Dict[str, tuple] = {
-    "impl": ("spec", "implement", "verify", "review", "publish", "close", "summary", "cleanup"),
+    "impl": ("spec", "implement", "verify", "review", "publish"),
     "test-only": ("verify", "report"),
     "retro": ("evidence", "retro"),
     "handoff": ("handoff", "resume-check"),
@@ -70,12 +71,42 @@ def expected_stages(entry: str, screen: bool = False, stages: Optional[Sequence[
     return plan
 
 
-def stage_summary(records: Sequence[dict], work: str) -> Dict[str, Any]:
-    """기대 단계와 실제 기록의 대조. 기록이 없는 단계는 통과가 아니라 미확인이다."""
+def _only_review_left(ready: Dict[str, Any]) -> bool:
+    """끝 판정에 남은 이유가 따로 평가뿐인가."""
+    review = ready.get("review") or {}
+    review_open = bool(review.get("required")) and review.get("state") != "pass"
+    return review_open and not [r for r in ready.get("reasons") or [] if "평가" not in r]
+
+
+def derived_stages(spec_status: str, ready: Dict[str, Any], has_runs: bool, published: bool) -> List[str]:
+    """명세 검사·실행·평가·게시 기록에서 읽히는 단계. 손으로 적은 종료 기록이 없어도 끝난 것으로 센다."""
+    done: List[str] = []
+    if spec_status == "ready":
+        done.append("spec")
+    if has_runs:
+        done.append("implement")
+        if ready.get("done") or _only_review_left(ready):
+            done.append("verify")
+        # 평가를 요구하지 않는 작업은 끝 판정이 나면 평가 단계도 채운 것으로 센다.
+        if ready.get("done"):
+            done.append("review")
+    if published:
+        done.append("publish")
+    return done
+
+
+def stage_summary(records: Sequence[dict], work: str, derived: Optional[Sequence[str]] = None) -> Dict[str, Any]:
+    """기대 단계와 실제 기록의 대조. 기록이 없는 단계는 통과가 아니라 미확인이다.
+
+    `derived`는 다른 기록에서 읽힌 단계다. 명세를 아는 호출(`derived`가 `None`이 아니다)이면 단계 계획이 없을 때
+    구현 작업의 기본 단계를 기대한다.
+    """
     steps = _of_work(records, work, "step")
     plans = [s for s in steps if s.get("event") == "plan"]
     plan = plans[-1] if plans else None
     expected = [_text(stage) for stage in (plan or {}).get("stages") or []]
+    if plan is None and derived is not None:
+        expected = list(ENTRY_STAGES["impl"])
     entered: List[str] = []
     done: List[str] = []
     skipped: List[dict] = []
@@ -107,11 +138,14 @@ def stage_summary(records: Sequence[dict], work: str) -> Dict[str, Any]:
         elif event == "cancel":
             cancelled = {"note": _text(step.get("note")), "id": step.get("id")}
     skipped_names = [item["stage"] for item in skipped]
+    for stage in derived or ():
+        if stage in expected and stage not in done:
+            done.append(stage)
     # 건너뜀 기록만으로는 단계를 채운 것으로 보지 않는다. 따로 세어 사람이 이유를 보게 한다.
     missing = [stage for stage in expected if stage not in done and stage not in skipped_names]
     return {
-        "planned": plan is not None,
-        "entry": _text((plan or {}).get("entry")),
+        "planned": plan is not None or derived is not None,
+        "entry": _text((plan or {}).get("entry")) or ("impl" if derived is not None else ""),
         "plan_revisions": max(len(plans) - 1, 0),
         "expected": expected,
         "entered": entered,
@@ -136,14 +170,11 @@ def state(spec_status: str, ready: Dict[str, Any], summary: Dict[str, Any], has_
         return "blocked"
     if spec_status == "draft" or summary["open_waits"]:
         return "awaiting-approval"
-    review = ready.get("review") or {}
-    review_open = bool(review.get("required")) and review.get("state") != "pass"
     if not ready.get("done"):
         # 평가만 남은 경우는 검증이 끝난 것이다. 그 밖에 이유가 있으면 아직 진행 중이다.
-        other_reasons = [r for r in ready.get("reasons") or [] if "평가" not in r]
-        if review_open and not other_reasons and has_runs:
+        if _only_review_left(ready) and has_runs:
             return "verified"
-        if published and not other_reasons:
+        if published and not [r for r in ready.get("reasons") or [] if "평가" not in r]:
             return "published"
         return "running" if has_runs or summary["entered"] else "ready"
     if not published:
@@ -154,8 +185,8 @@ def state(spec_status: str, ready: Dict[str, Any], summary: Dict[str, Any], has_
 def next_info(work: str, meta: Dict[str, Any], spec_status: str, ready: Dict[str, Any], records: Sequence[dict],
               next_step: str, has_runs: bool) -> Dict[str, Any]:
     """재개할 때 읽는 한 장: 상태, 기다리는 것, 기록된 차선·엔진, 문서 경로, 다음 행동."""
-    summary = stage_summary(records, work)
     published = bool(_of_work(records, work, "publish"))
+    summary = stage_summary(records, work, derived_stages(spec_status, ready, has_runs, published))
     current = state(spec_status, ready, summary, has_runs, published)
     waiting = ""
     if summary["open_waits"]:
@@ -181,7 +212,10 @@ def next_info(work: str, meta: Dict[str, Any], spec_status: str, ready: Dict[str
         "handoff": found["handoff"],
         "record": found["record"],
         "next": action,
-        "stages": {"expected": summary["expected"], "done": summary["done"], "missing": summary["missing"]},
+        # 끝 판정이 나기 전에는 건너뛴 단계도 남은 것으로 보인다. 건너뜀 기록이 끝나지 않은 일을 가리지 않게 한다.
+        "stages": {"expected": summary["expected"], "done": summary["done"],
+                   "missing": summary["missing"] if ready.get("done")
+                   else [stage for stage in summary["expected"] if stage not in summary["done"]]},
     }
 
 
@@ -201,13 +235,21 @@ def next_text(info: Dict[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def close_summary(work: str, records: Sequence[dict]) -> Dict[str, Any]:
-    """건을 끝낼 때의 대조: 기대 단계 ↔ 실제 기록 ↔ 이탈 ↔ 마찰 ↔ 정리할 산출물."""
-    summary = stage_summary(records, work)
+def close_summary(work: str, records: Sequence[dict], verdict: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """건을 끝낼 때의 대조: 끝 판정 ↔ 기대 단계 ↔ 실제 기록 ↔ 이탈 ↔ 마찰 ↔ 정리할 산출물.
+
+    `verdict`는 명세를 찾았을 때의 끝 판정이다(`derived`, `done`, `reasons`). 없으면 단계 기록만 대조하고 미확인으로 적는다.
+    """
+    summary = stage_summary(records, work, None if verdict is None else verdict.get("derived") or [])
     found = links(records, work)
     friction = [r for r in records if isinstance(r, dict) and r.get("kind") == "friction"
                 and _text(r.get("work")) == work]
     problems: List[str] = []
+    if verdict is None:
+        problems.append("명세를 찾지 못해 끝 판정과 대조하지 못했다(미확인). `--spec`으로 명세를 준다")
+    elif not verdict.get("done") and not summary["cancelled"]:
+        reasons = [_text(reason) for reason in verdict.get("reasons") or []]
+        problems.append("끝 판정이 아직이다: " + ("; ".join(reasons) or "이유 미상"))
     if not summary["planned"]:
         problems.append("기대 단계 목록이 기록돼 있지 않다(미확인)")
     if summary["missing"]:
@@ -236,7 +278,7 @@ def close_summary(work: str, records: Sequence[dict]) -> Dict[str, Any]:
 def close_text(data: Dict[str, Any]) -> str:
     lines = [f"## 끝낼 때의 대조: {data['work']}", ""]
     if data["clean"]:
-        lines.append("- 판정: 이상 없음. 기대한 단계가 모두 기록돼 있고 돌아오지 않은 이탈이 없다")
+        lines.append("- 판정: 이상 없음. 끝 판정이 났고, 기대한 단계가 모두 기록돼 있고, 돌아오지 않은 이탈이 없다")
     else:
         lines.append(f"- 판정: 확인할 것 {len(data['problems'])}건. 사건으로 기록하고 처리 상태를 적는다")
         lines += [f"  - {problem}" for problem in data["problems"]]

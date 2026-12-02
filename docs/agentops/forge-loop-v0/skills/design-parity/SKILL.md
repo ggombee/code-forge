@@ -94,6 +94,7 @@ node <이-스킬-설치경로>/scripts/make-board.mjs reference.png actual.png c
 - 큰 차이부터 작은 묶음으로 고치고 같은 조건으로 다시 캡처한다. 이번 변경의 영향을 받는 화면 크기·상태도 확인한다.
 - 동작 변경에는 해당 프로젝트의 가장 좁은 기능 검사를 실행한다. 이미지 비교만으로 클릭·키보드·접근성 동작을 확인했다고 말하지 않는다.
 - 독립 검수는 허용된 도구·계정이 있을 때만 수행한다. 자체 점검과 다른 검수자의 결과를 구분하며, 수행하지 않은 검수를 통과로 기록하지 않는다.
+- 단계 계획에 `screen-compare`가 있는 작업이면(시작 스킬이 `--screen`으로 남긴다) 1~3절의 비교를 마쳤을 때 `forge-loop step <작업 번호> --event exit --stage screen-compare --skill design-parity`를 남긴다. 비교하지 못했으면 `--event skip`과 이유를 남긴다.
 
 ## 5. 결과 보고
 

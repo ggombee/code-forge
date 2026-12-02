@@ -70,7 +70,7 @@ description: 요청 하나(문서, 디자인, 티켓, 결함, 말)를 작업 명
 | 승인이 필요해 멈출 때 | `forge-loop spec seal <명세>` | 승인 확인 코드 한 줄. 명세와 같이 사람에게 보인다 |
 | 명세가 `ready`가 됐을 때, 멈출 때 | `forge-loop view checkpoint <명세> [--profile <파일>]` | 출력이 체크포인트다. 아래 위치에 그대로 저장한다. 첫 출력의 「처음 기준에서 바뀐 것: 없음(…대조하지 못함)」은 아직 검증을 부른 적이 없다는 뜻이고 잘못이 아니다 |
 | 재개할 때(세션이 바뀌었거나 맥락이 압축된 뒤) | `forge-loop next <명세> [--profile <파일>]` | 상태, 기다리는 것, 기록된 차선·엔진, 문서 경로, 다음 행동 하나. 차선과 엔진은 여기 적힌 값을 쓰고 다시 고르지 않는다. 「그다음」부터 한다 |
-| 명세가 `ready`가 된 직후 한 번 | `forge-loop step <작업 번호> --event plan --entry impl [--screen]` | 이 작업에서 거칠 단계를 기록한다. 테스트만이면 `--entry test-only`, 명세를 고쳐 일부만 다시 하면 `--entry spec-revise --stages <단계,…>` |
+| 기본과 다른 순서로 갈 때만 | `forge-loop step <작업 번호> --event plan --entry test-only\|spec-revise\|retro\|handoff [--stages <단계,…>]` | 구현 작업(명세 → 구현 → 검증 → 평가 → 게시)이면 부르지 않는다. 단계는 도구가 기록에서 읽는다. 화면 스킬에 넘긴 작업이면 `--entry impl --screen`으로 화면 비교 단계를 더한다 |
 | 문서·산출물이 생길 때 | `forge-loop link <작업 번호> --role handoff\|record\|worktree\|branch\|workdir --path <경로>` | 사용자가 준 핸드오프 문서, 건별 기록, 이 작업이 만든 작업 트리·브랜치·작업 폴더를 등록한다. 끝낼 때 정리 대상은 여기 등록한 것뿐이다 |
 | 사람의 결정을 기다릴 때와 받았을 때 | `forge-loop step <작업 번호> --event wait --note <무엇을>` / `--event resume` | 기다리는 동안 `next`의 상태는 `awaiting-approval`이다 |
 

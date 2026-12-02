@@ -69,6 +69,9 @@ class ExpectedStagesTest(unittest.TestCase):
         self.assertEqual(flow.expected_stages("handoff"), ["handoff", "resume-check"])
         self.assertNotIn("implement", flow.expected_stages("test-only"))
 
+    def test_closing_is_not_a_stage_the_work_reports_on_itself(self) -> None:
+        self.assertEqual(flow.expected_stages("impl"), ["spec", "implement", "verify", "review", "publish"])
+
     def test_screen_work_adds_compare_before_verify(self) -> None:
         stages = flow.expected_stages("impl", screen=True)
         self.assertEqual(stages.index("screen-compare") + 1, stages.index("verify"))
@@ -85,6 +88,29 @@ class StageSummaryTest(unittest.TestCase):
         records = [plan("spec", "verify", "review"), step("exit", "spec"), step("exit", "verify")]
         summary = flow.stage_summary(records, "W-1")
         self.assertEqual(summary["missing"], ["review"])
+
+    def test_stages_read_from_other_records_need_no_exit_record(self) -> None:
+        summary = flow.stage_summary([plan("spec", "implement", "verify", "review", "publish")], "W-1",
+                                     derived=["spec", "implement", "verify"])
+        self.assertEqual(summary["done"], ["spec", "implement", "verify"])
+        self.assertEqual(summary["missing"], ["review", "publish"])
+
+    def test_known_spec_without_plan_expects_the_default_stages(self) -> None:
+        summary = flow.stage_summary([], "W-1", derived=[])
+        self.assertTrue(summary["planned"])
+        self.assertEqual(summary["expected"], flow.expected_stages("impl"))
+        self.assertFalse(flow.stage_summary([], "W-1")["planned"], "명세를 모르면 계획도 모른다")
+
+    def test_derived_stages_follow_runs_review_and_publish(self) -> None:
+        review_left = {"done": False, "reasons": ["따로 평가하지 않았다"], "review": {"required": True, "state": "none"}}
+        blocked = {"done": False, "reasons": ["직접 확인을 하지 못한 TC: TC-6", "따로 평가하지 않았다"],
+                   "review": {"required": True, "state": "none"}}
+        done = {"done": True, "reasons": [], "review": {"required": True, "state": "pass"}}
+        self.assertEqual(flow.derived_stages("draft", blocked, False, False), [])
+        self.assertEqual(flow.derived_stages("ready", blocked, True, False), ["spec", "implement"])
+        self.assertEqual(flow.derived_stages("ready", review_left, True, False), ["spec", "implement", "verify"])
+        self.assertEqual(flow.derived_stages("ready", done, True, True),
+                         ["spec", "implement", "verify", "review", "publish"])
 
     def test_skip_is_reported_apart_from_done(self) -> None:
         records = [plan("spec", "review"), step("exit", "spec"), step("skip", "review", note="등급 0")]
@@ -151,7 +177,7 @@ class CloseSummaryTest(unittest.TestCase):
             {"kind": "link", "work": "W-2", "role": "worktree", "path": "/work/other"},
             {"kind": "link", "work": "W-1", "role": "record", "path": "/notes/w1.md"},
         ]
-        data = flow.close_summary("W-1", records)
+        data = flow.close_summary("W-1", records, {"done": True, "reasons": [], "derived": []})
         self.assertTrue(data["clean"])
         self.assertEqual(data["artifacts"]["worktree"], ["/work/w1"])
         self.assertEqual(data["artifacts"]["branch"], ["fix/w1"])
@@ -161,9 +187,20 @@ class CloseSummaryTest(unittest.TestCase):
     def test_missing_plan_and_open_deviation_are_problems(self) -> None:
         self.assertFalse(flow.close_summary("W-1", [])["clean"])
         records = [plan("verify"), step("exit", "verify"), step("deviate", "verify", note="수동 검증")]
-        data = flow.close_summary("W-1", records)
+        data = flow.close_summary("W-1", records, {"done": True, "reasons": [], "derived": []})
         self.assertFalse(data["clean"])
         self.assertIn("돌아오지 않은 이탈", data["problems"][0])
+
+    def test_skipped_stages_do_not_close_unfinished_work(self) -> None:
+        records = [plan("spec", "implement", "verify", "review", "publish"),
+                   step("skip", "verify", note="화면 확인이 막혔다"), step("skip", "review", note="검증이 막혔다"),
+                   step("skip", "publish", note="끝나지 않아 커밋하지 않았다")]
+        verdict = {"done": False, "reasons": ["직접 확인을 하지 못한 TC: TC-6"], "derived": ["spec", "implement"]}
+        data = flow.close_summary("W-1", records, verdict)
+        self.assertFalse(data["clean"])
+        self.assertIn("TC-6", data["problems"][0])
+        cancelled = flow.close_summary("W-1", records + [step("cancel", note="범위에서 뺐다")], verdict)
+        self.assertTrue(cancelled["clean"], "중단한 작업은 끝 판정 없이 닫는다")
 
     def test_document_link_keeps_the_latest(self) -> None:
         records = [{"kind": "link", "work": "W-1", "role": "handoff", "path": "/a.md"},
@@ -215,14 +252,15 @@ class CliFlowTest(unittest.TestCase):
         self.assertEqual(json.loads(done.stdout)["state"], "awaiting-approval")
 
     def test_close_exit_code_follows_the_comparison(self) -> None:
-        self.assertEqual(self.cli("close", "W-9").returncode, 2, "계획이 없으면 미확인이다")
-        self.assertEqual(self.cli("step", "W-9", "--event", "plan", "--entry", "test-only").returncode, 0)
-        self.assertEqual(self.cli("step", "W-9", "--event", "exit", "--stage", "verify").returncode, 0)
-        self.assertEqual(self.cli("close", "W-9").returncode, 2)
-        self.assertEqual(self.cli("step", "W-9", "--event", "exit", "--stage", "report").returncode, 0)
-        done = self.cli("close", "W-9")
-        self.assertEqual(done.returncode, 0, done.stdout)
-        self.assertIn("이상 없음", done.stdout)
+        unknown = self.cli("close", "W-9")
+        self.assertEqual(unknown.returncode, 2)
+        self.assertIn("명세를 찾지 못해", unknown.stdout)
+        work = self.work_of(READY_SPEC)
+        self.assertEqual(self.cli("step", work, "--event", "skip", "--stage", "publish", "--note", "올리지 않는다").returncode, 0)
+        not_done = self.cli("close", work, "--spec", READY_SPEC)
+        self.assertEqual(not_done.returncode, 2, not_done.stdout)
+        self.assertIn("끝 판정이 아직이다", not_done.stdout)
+        self.assertEqual(self.cli("close", "W-9", "--spec", READY_SPEC).returncode, 3, "다른 작업의 명세다")
 
     def test_step_without_reason_is_rejected(self) -> None:
         self.assertEqual(self.cli("step", "W-9", "--event", "skip", "--stage", "review").returncode, 1)

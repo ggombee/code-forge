@@ -75,6 +75,7 @@ description: 작업 명세의 TC를 테스트로 만들고, 명령 하나로 전
 
 - `--tests`에는 새 테스트와 `그대로 돌림` 줄이 가리키는 기존 테스트 파일을 이름으로 넣는다. 폴더도 되지만, 다른 작업의 테스트가 같은 폴더에 있으면 쓰지 않는다(TC 번호는 명세마다 `TC-1`부터라 다른 작업의 표식이 이 명세의 TC를 덮은 것으로 세어진다. `references/gate.md`). 2·3번 명령에 `--change <변경 종류 이름 하나>`를 붙인다. 도출표의 변경 종류 가운데 재현 TC를 낳은 줄의 이름을 괄호까지 글자 그대로 하나만 준다(결함이면 `--change '결함 수정'`). 고친 것이 없는 작업에는 붙이지 않는다. 도출에 교훈을 썼으면 `--lessons <교훈 번호...>`도 붙인다. 그래야 교훈이 쓰인 횟수와 잡은 횟수가 세어진다(`references/derivation.md`).
 - 종류가 `전수 확인`인 TC와 「언제」가 `배포 뒤`·`주기`뿐인 TC는 `verify`가 돌리지 않는다. `references/sweep.md`·`references/observe.md`대로 한다. 남은 것이 그런 TC뿐이면 구현 단계의 끝은 `forge-loop stats ready --spec <명세> --profile <파일> --before-deploy`의 종료 0이다.
+- **단계는 도구가 기록에서 읽는다.** 명세 검사, `verify`·`check`·`review`의 기록으로 어느 단계까지 왔는지가 정해지므로 단계를 마쳤다고 따로 적지 않는다. 손으로 남기는 것은 하지 않은 단계뿐이다: `forge-loop step <작업 번호> --event skip --stage <단계> --note <이유> --profile <파일>`(예: push·PR을 하지 않아 `publish`를 건너뛴다). 세션이 끊겼다 돌아왔으면 `forge-loop next <명세> --profile <파일>`의 「그다음」부터 한다.
 
 ## 3. 고치다 찾은 다른 결함
 

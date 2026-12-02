@@ -922,7 +922,21 @@ def _cmd_close(args: argparse.Namespace) -> int:
     """건을 끝낼 때의 대조. 이상이 있으면 종료 2다(사건으로 기록하고 처리 상태를 적은 뒤 마감한다)."""
     context = _context(args.profile)
     records, broken = _read_records(context)
-    data = flow.close_summary(args.work, records)
+    # 명세를 주지 않으면 명세 폴더에서 작업 번호와 같은 이름의 파일을 찾는다. 없으면 끝 판정 없이 미확인으로 대조한다.
+    spec_path = args.spec or os.path.join(_spec_folder(context), args.work + ".md")
+    verdict = None
+    if args.spec or os.path.isfile(spec_path):
+        loaded = _load_spec(spec_path)
+        inputs = views.flow_inputs(loaded, records, broken=broken,
+                                   changed_tests=_changed_tests(context, loaded, records),
+                                   bad_evidence=_bad_evidence(context, loaded, records), **context.rules)
+        if inputs["work"] != args.work:
+            raise _UsageError(f"명세의 작업 번호({inputs['work']})가 {args.work}와 다르다")
+        ready = inputs["ready"]
+        published = any(r.get("kind") == "publish" and r.get("work") == args.work for r in records)
+        verdict = {"done": bool(ready.get("done")), "reasons": list(ready.get("reasons") or []),
+                   "derived": flow.derived_stages(inputs["spec_status"], ready, inputs["has_runs"], published)}
+    data = flow.close_summary(args.work, records, verdict)
     if args.json:
         _dump(data)
     else:
@@ -1097,6 +1111,7 @@ def _build_parser() -> _Parser:
 
     close = commands.add_parser("close", help="건을 끝낼 때의 대조: 기대 단계·실제 기록·이탈·등록한 산출물")
     close.add_argument("work")
+    close.add_argument("--spec", help="명세 파일. 주지 않으면 명세 폴더의 <작업 번호>.md")
     close.add_argument("--profile")
     close.add_argument("--json", action="store_true")
     close.set_defaults(handler=_cmd_close)
