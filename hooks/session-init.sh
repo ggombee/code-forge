@@ -135,15 +135,16 @@ fi
 # 작업 디렉토리 (플러그인이 아닌 사용자 프로젝트 기준)
 WORK_DIR="${CLAUDE_CWD:-$(pwd)}"
 FORGE_BRIEF="${FORGE_INIT_BRIEF:-0}"
+PROJECT_ROOT=$(git -C "$WORK_DIR" rev-parse --show-toplevel 2>/dev/null || true)
 
 echo ""
 echo "=== Project Context ==="
 
 # Git 프로젝트 정보
-if [ -d "$WORK_DIR/.git" ]; then
-  PROJECT_NAME=$(basename "$WORK_DIR")
-  BRANCH=$(git -C "$WORK_DIR" rev-parse --abbrev-ref HEAD 2>/dev/null || echo "unknown")
-  UNCOMMITTED_COUNT=$(git -C "$WORK_DIR" status --porcelain 2>/dev/null | wc -l | tr -d ' ')
+if [ -n "$PROJECT_ROOT" ]; then
+  PROJECT_NAME=$(basename "$PROJECT_ROOT")
+  BRANCH=$(git -C "$PROJECT_ROOT" rev-parse --abbrev-ref HEAD 2>/dev/null || echo "unknown")
+  UNCOMMITTED_COUNT=$(git -C "$PROJECT_ROOT" status --porcelain 2>/dev/null | wc -l | tr -d ' ')
 
   echo "Project: $PROJECT_NAME"
   echo "Branch: $BRANCH"
@@ -151,7 +152,7 @@ if [ -d "$WORK_DIR/.git" ]; then
 
   if [ "$UNCOMMITTED_COUNT" -gt 0 ] && [ "$FORGE_BRIEF" != "1" ]; then
     echo "Changed files (max 10):"
-    git -C "$WORK_DIR" status --porcelain 2>/dev/null | head -10 | while read -r line; do
+    git -C "$PROJECT_ROOT" status --porcelain 2>/dev/null | sed -n '1,10p' | while IFS= read -r line; do
       echo "  $line"
     done
     if [ "$UNCOMMITTED_COUNT" -gt 10 ]; then
@@ -211,37 +212,65 @@ if [ -f "$NOTEPAD_FILE" ]; then
 fi
 
 # ─────────────────────────────────────────────
-# progress.md 주입 (작업 이어가기, brief 모드에서도 출력)
-# 계약: docs/contracts/state-schema.md §4 (2026-05-17 redesign G3 신설)
-# /start 스킬이 작업 시작 시 자동 write. 세션 끊겨도 다음 세션이 이어 받음.
+# Automatic resume reads only the worktree's default checkpoint.
+# An explicit handoff path is read by the receiving agent, not discovered here.
+# Contract: docs/contracts/state-schema.md §5.
 # ─────────────────────────────────────────────
 
-PROGRESS_FILE="$WORK_DIR/.claude/state/progress.md"
-if [ -f "$PROGRESS_FILE" ]; then
-  PROGRESS_SIZE=$(wc -l < "$PROGRESS_FILE" 2>/dev/null || echo 0)
-  if [ "$PROGRESS_SIZE" -gt 0 ] && [ "$PROGRESS_SIZE" -le 80 ]; then
+PROGRESS_FILE="$PROJECT_ROOT/.claude/state/progress.md"
+if [ -n "$PROJECT_ROOT" ] && [ -f "$PROGRESS_FILE" ] \
+  && [ ! -L "$PROJECT_ROOT/.claude" ] && [ ! -L "$PROJECT_ROOT/.claude/state" ] && [ ! -L "$PROGRESS_FILE" ]; then
+  PROGRESS=$(awk '
+    function save() {
+      if (phase && next_step) previous = block
+    }
+    /^##[[:space:]]/ {
+      if (current) exit
+      save()
+      current = ($0 ~ /^## ★ CURRENT([[:space:]]|$)/)
+      block = ""
+      phase = next_step = 0
+    }
+    block != "" || /^##[[:space:]]/ { block = block $0 "\n" }
+    /^\*\*phase\*\*:[[:space:]]*[^[:space:]]/ { phase = 1 }
+    /^\*\*next\*\*:[[:space:]]*[^[:space:]]/ { next_step = 1 }
+    END {
+      if (current) printf "%s", block
+      else {
+        save()
+        printf "%s", previous
+      }
+    }
+  ' "$PROGRESS_FILE" || true)
+  if [ -n "$PROGRESS" ]; then
     echo ""
-    echo "=== Active Progress (.claude/state/progress.md) ==="
-    cat "$PROGRESS_FILE"
+    if [[ "${PROGRESS%%$'\n'*}" =~ ^"## ★ CURRENT"([[:space:]]|$) ]]; then
+      RECORDED_WORKTREE=$(printf '%s\n' "$PROGRESS" | sed -n 's/^\*\*worktree\*\*: //p')
+      RECORDED_BRANCH=$(printf '%s\n' "$PROGRESS" | sed -n 's/^\*\*branch\*\*: //p')
+      RECORDED_HEAD=$(printf '%s\n' "$PROGRESS" | sed -n 's/^\*\*head\*\*: //p')
+      RECORDED_PHASE=$(printf '%s\n' "$PROGRESS" | sed -n 's/^\*\*phase\*\*: //p')
+      RECORDED_NEXT=$(printf '%s\n' "$PROGRESS" | sed -n 's/^\*\*next\*\*: //p')
+      CURRENT_HEAD=$(git -C "$PROJECT_ROOT" rev-parse --verify HEAD 2>/dev/null || true)
+      if [ -z "$CURRENT_HEAD" ] || [ "$RECORDED_WORKTREE" != "$PROJECT_ROOT" ] \
+        || [ "$RECORDED_BRANCH" != "$BRANCH" ] || [ "$RECORDED_HEAD" != "$CURRENT_HEAD" ]; then
+        echo "=== Previous Progress (reference only: worktree, branch, or HEAD differs or is unknown) ==="
+      elif [ "$RECORDED_PHASE" = "DONE" ]; then
+        echo "=== Completed Progress (reference only) ==="
+      elif [ -z "$RECORDED_PHASE" ] || [ -z "$RECORDED_NEXT" ]; then
+        echo "=== Previous Progress (reference only: missing phase or next step) ==="
+      else
+        echo "=== Active Progress (.claude/state/progress.md) ==="
+      fi
+    else
+      echo "=== Previous Progress (reference only: legacy checkpoint without verified Git identity) ==="
+    fi
+    printf '%s\n' "$PROGRESS"
     echo "=== /Progress ==="
-    # 미결 질문(⚠️) 카운트 — 사용자 인지 강화 (2026-05-20 G3.5)
-    PENDING_Q=$(grep -c '⚠️' "$PROGRESS_FILE" 2>/dev/null || echo 0)
-    [ "${PENDING_Q:-0}" -gt 0 ] && echo "[code-forge] ⚠️  미결 질문 ${PENDING_Q}개 — 답변 시 다음 작업 사이클 진입"
-  elif [ "$PROGRESS_SIZE" -gt 80 ]; then
-    echo ""
-    echo "[code-forge] progress.md ${PROGRESS_SIZE}줄 — 마지막 80줄만 주입 (가장 최근 작업)"
-    echo "=== Active Progress (tail 80) ==="
-    tail -80 "$PROGRESS_FILE"
-    echo "=== /Progress ==="
-    PENDING_Q=$(grep -c '⚠️' "$PROGRESS_FILE" 2>/dev/null || echo 0)
-    [ "${PENDING_Q:-0}" -gt 0 ] && echo "[code-forge] ⚠️  전체 progress.md에 미결 질문 ${PENDING_Q}개 — \`grep '⚠️' .claude/state/progress.md\` 로 확인"
+    echo "[code-forge] 이전 검사 기록은 참고용입니다. 현재 변경 범위의 검사를 확인하세요."
   fi
-else
-  # progress.md 없음 — 정상 상태, 짧은 안내 (2026-05-20 G3.5b)
-  if [ -d "$WORK_DIR/.git" ]; then
-    echo ""
-    echo "[code-forge] 진행 중인 작업 없음 — \`/start <ticket>\` 으로 시작 시 .claude/state/progress.md 자동 생성"
-  fi
+elif [ -n "$PROJECT_ROOT" ]; then
+  echo ""
+  echo '[code-forge] 기본 progress 없음 — 지정된 체크포인트가 있다면 해당 경로에서 CURRENT를 확인하세요.'
 fi
 
 # ─────────────────────────────────────────────
@@ -333,7 +362,7 @@ if [ -f "$JSONL_FILE" ]; then
 fi
 
 # progress-archive.md 무한 누적 방지 (F3, 2026-06-14 — HISTORY:868)
-# /start §7-2 정리가 완료 ticket을 append하는 순수 히스토리 파일(자동 주입 안 됨).
+# 기존 progress-archive.md는 참고용 히스토리이며 자동 주입하지 않는다.
 # 10MB 초과 시 앞쪽 절반을 .old.md로 회전 — 삭제 아님, "완전 히스토리 보존" 의도 유지.
 PA_FILE="$WORK_DIR/.claude/state/progress-archive.md"
 PA_OLD="$WORK_DIR/.claude/state/progress-archive.old.md"

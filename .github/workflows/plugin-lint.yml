@@ -24,6 +24,18 @@ jobs:
           scandir: bin/
           severity: warning
 
+      - name: ShellCheck runtime helpers
+        uses: ludeeus/action-shellcheck@2.0.0
+        with:
+          scandir: lib/
+          severity: warning
+
+      - name: ShellCheck contract tests
+        uses: ludeeus/action-shellcheck@2.0.0
+        with:
+          scandir: tests/
+          severity: warning
+
       - name: Validate JSON files
         run: |
           for f in .claude-plugin/plugin.json hooks/hooks.json templates/policy/*.json; do
@@ -94,3 +106,18 @@ jobs:
           done
           [ $ERRORS -eq 0 ] && echo "All agent definitions OK ($(ls agents/*.md | wc -l) agents)"
           exit $ERRORS
+
+  runtime-safety:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-14]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check deployed Bash syntax
+        run: |
+          for script in hooks/*.sh lib/*.sh tests/contract/*.sh; do
+            /bin/bash -n "$script" || exit 1
+          done
+      - name: Runtime safety contracts
+        run: /bin/bash tests/contract/runtime-safety.sh

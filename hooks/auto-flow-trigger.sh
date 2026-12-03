@@ -35,6 +35,15 @@ else
 fi
 [ -z "$PROMPT" ] && exit 0
 
+# Pass explicit plan-only intent to Stop before any Foreman or flow side effects.
+if command -v python3 >/dev/null 2>&1; then
+  PLAN_STATUS=0
+  python3 "$(dirname "$0")/../lib/plan_only.py" <<<"$INPUT" || PLAN_STATUS=$?
+  [ "$PLAN_STATUS" -ne 0 ] && exit 0
+elif [[ "$PROMPT" =~ ^[[:space:]]*/(code-forge:)?start[[:space:]] && "$PROMPT" =~ [[:space:]]--plan-only([[:space:]]|$) ]]; then
+  exit 0
+fi
+
 MARKER_DIR="$HOME/.code-forge"
 mkdir -p "$MARKER_DIR" 2>/dev/null || true
 TODAY=$(date +%Y%m%d)
@@ -53,7 +62,7 @@ if command -v jq >/dev/null 2>&1 && [ ! -f "$WRAP_MARKER" ] && [ -f "$ROUTE_FILE
     NOW_EPOCH=$(date -u +%s)
     if [ "$HINT_EPOCH" -gt 0 ] && [ $((NOW_EPOCH - HINT_EPOCH)) -lt 7200 ]; then
       touch "$WRAP_MARKER" 2>/dev/null || true
-      echo "[code-forge foreman] 직전 턴: 변경 파일 있음 + progress.md 미갱신. 작업이 일단락된 상태면 progress 정리 또는 /handoff를 한 줄로 제안할 것 (세션당 1회 안내, 강제 아님)."
+      echo "[code-forge foreman] 직전 턴: 변경이 있고 기본 progress가 갱신되지 않았습니다. 재개가 필요하면 기존 활성 체크포인트를 확인하거나 /handoff를 제안하세요 (세션당 1회 안내, 강제 아님)."
     fi
   fi
 fi

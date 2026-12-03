@@ -5,11 +5,11 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/session-init.sh"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/session-init.sh\""
           },
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/bellows-log.sh"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/bellows-log.sh\""
           }
         ]
       }
@@ -20,7 +20,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/lint-fix.sh"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/lint-fix.sh\""
           }
         ]
       },
@@ -29,7 +29,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/bellows-log.sh"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/bellows-log.sh\""
           }
         ]
       }
@@ -41,7 +41,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/guard.sh"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/guard.sh\""
           }
         ]
       },
@@ -50,7 +50,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/write-guard.sh"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/write-guard.sh\""
           }
         ]
       },
@@ -59,7 +59,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/skill-dedup.sh"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/skill-dedup.sh\""
           }
         ]
       }
@@ -69,7 +69,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/quality-gate.sh"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/quality-gate.sh\""
           }
         ]
       }
@@ -80,7 +80,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/notify.sh"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/notify.sh\""
           }
         ]
       }
@@ -90,7 +90,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/subagent-stop.sh"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/subagent-stop.sh\""
           }
         ]
       }
@@ -100,7 +100,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/pre-compact.sh"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/pre-compact.sh\""
           }
         ]
       }
@@ -120,7 +120,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/permission-guard.sh"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/permission-guard.sh\""
           }
         ]
       }
@@ -131,7 +131,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/package-changed.sh",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/package-changed.sh\"",
             "async": true
           }
         ]
@@ -142,7 +142,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/auto-flow-trigger.sh"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/auto-flow-trigger.sh\""
           }
         ]
       }
