@@ -82,7 +82,7 @@
 | `/test` | 준비된 명세의 검증과 테스트 실행 (유닛/E2E/세팅 자동 라우팅) |
 | `/e2e` | 화면 단위 E2E 자동화 (Figma/코드 → Playwright → Forge Loop) |
 | `/setup-e2e` | Playwright E2E 환경 세팅 |
-| `/cleanup` | 산출물 정리 (design-refs, test-results, .claude/state) |
+| `/cleanup` | 작업 공간(워크트리·브랜치·핸드오프·tmp) 점검과 저장소 산출물(design-refs, 임시 계획) 정리. 지우기 전 종류별 승인, 미커밋·모르는 파일은 남김 |
 | `/generate-test` | BDD 시나리오 기반 테스트 생성 (`/test`가 위임) |
 | `/debate` | 교차 모델 토론 — 토론·교차검증·"어느 쪽이 나을까" 요청에만. 지금 호스트가 아닌 로그인된 다른 모델을 고르고, 못 고르면 묻는다 |
 | `/research` | 구조화된 리서치 |
