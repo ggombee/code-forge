@@ -1,6 +1,9 @@
 ---
-alwaysApply: true
+paths:
+  - '**/*.{ts,tsx,js,jsx,mjs,cjs,vue,svelte,py,go,rs,java,kt,swift,rb,php,cs,c,cc,cpp,h,hpp,sh}'
 ---
+
+<!-- 코드 작업 때만 적재 (2026-12 스킬 정리): 코딩 프로필·구현 설명·커밋 컨벤션은 코드 파일을 다룰 때만 필요하다. -->
 
 # 코딩 프로필 참조 규칙
 

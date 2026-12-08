@@ -32,7 +32,7 @@ claude plugin install code-forge
 | 규칙 | 적재 시점 |
 |------|---|
 | `rules/thinking-model.md` | **alwaysApply** — GROUND→APPLY→VERIFY→ADAPT |
-| `rules/candidate-profile.md` | **alwaysApply** — 프로필 참조 + 소통 보장선 + 커밋 컨벤션 |
+| `rules/candidate-profile.md` | path-scoped 소스 코드 확장자 — 코드 작업 때만 (프로필 참조 + 소통 보장선 + 커밋 컨벤션) |
 | `rules/coding-standards.md` | path-scoped `*.{ts,tsx,js,jsx}` |
 | `rules/review-guide.md` | 자동 주입 없음 — 리뷰 에이전트 @-include 전용 (이중 적재 해소) |
 | `rules/build-guide.md` | path-scoped `*.{tsx,jsx}` |
