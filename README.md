@@ -22,10 +22,6 @@ claude plugin marketplace add https://github.com/ggombee/forge-market.git
 
 # 2. 플러그인 설치
 claude plugin install code-forge
-
-# 3. 프로젝트 세팅
-claude
-> /setup
 ```
 
 ### 방법 2: 로컬 클론
@@ -33,7 +29,6 @@ claude
 ```bash
 git clone https://github.com/ggombee/code-forge.git
 claude --plugin-dir /path/to/code-forge
-> /setup
 ```
 
 매번 입력하기 번거로우면 alias를 추가하세요:
@@ -42,13 +37,14 @@ claude --plugin-dir /path/to/code-forge
 alias claude-forge='claude --plugin-dir /path/to/code-forge'
 ```
 
-### `/setup`이 하는 일
+### 첫 실행
 
-package.json을 읽어서 스택을 자동 감지하고, 프로젝트에 맞는 CLAUDE.md + AGENTS.md를 생성합니다.
-스택 선택, 기능 설정(Smith/Whetstone/Bellows on/off)까지 대화형으로 진행됩니다.
+별도 세팅 단계는 없습니다. 첫 작업(`/start` 등)의 환경 점검에서 아래를 확인합니다.
 
-- CLAUDE.md — 스택 규칙 + 모듈 참조 (Claude Code용)
-- AGENTS.md — 사고모델 핵심 전파 (Codex CLI 등 멀티툴 호환)
+1. 테스트·린트·타입 검사 명령은 저장소 지침(`AGENTS.md`·`CLAUDE.md`)과 `package.json`·빌드 설정에서 찾습니다.
+2. 어떤 검사를 필수로 볼지는 기존 CI·테스트 구성 같은 근거가 있을 때만 제안합니다.
+3. 저장소에서 정할 수 없는 것만 묻습니다.
+4. 앱별 약속(명령, 컨벤션, 금지 영역)은 그 앱 폴더의 `AGENTS.md`에 직접 적습니다. 따로 생성 문서를 만들지 않습니다.
 
 ---
 
@@ -80,7 +76,6 @@ package.json을 읽어서 스택을 자동 감지하고, 프로젝트에 맞는 
 | `/research` | 구조화된 팩트 기반 리서치 |
 | `/codex` | OpenAI Codex와 페어 프로그래밍 |
 | `/voice` | 음성 입력 셋업 (local Whisper, hands-free) |
-| `/setup --profile` | 프로젝트 코딩 스타일 분석 → 프로필 생성 |
 
 전체 카탈로그: [docs/REFERENCE.md](docs/REFERENCE.md)
 
@@ -112,14 +107,14 @@ bin/forge doctor          # 주입 회로/버전 정합/만년 적색 자가진�
 
 ---
 
-## Smith — 에이전트를 만드는 에이전트
+## Smith — 에이전트를 만드는 에이전트 (Claude Code 전용)
 
 에이전트를 STATE(이 에이전트가 아는 것)와 ACT(이 에이전트가 하는 것)로 나눠서 정의하고, 빌드타임에 컴파일합니다.
 
 프로젝트 에이전트는 사고모델(Blueprint)이 인라인 임베딩되어 플러그인 없이도 핵심 규칙이 동작합니다.
 
 ```
-/code-forge:smith-create-agent    # 프로젝트 분석 → 맞춤 에이전트 자동 생성 (setup에서 자동 호출됨)
+/code-forge:smith-create-agent    # 프로젝트 분석 → 맞춤 에이전트 생성 (필요할 때 직접 호출)
 /code-forge:smith-build           # 수동 빌드
 ```
 
@@ -127,7 +122,7 @@ bin/forge doctor          # 주입 회로/버전 정합/만년 적색 자가진�
 
 ## 스택 모듈
 
-`/setup`이 package.json을 읽고 자동으로 맞춰줍니다. 수동으로 고르려면:
+스택 모듈은 `modules/`에 있고, 관련 작업에서 필요한 것만 읽습니다. 프로젝트에서 쓸 모듈을 고정하려면 앱의 `AGENTS.md`에 경로를 적습니다.
 
 | 카테고리 | 선택지 |
 |---------|--------|
@@ -136,8 +131,6 @@ bin/forge doctor          # 주입 회로/버전 정합/만년 적색 자가진�
 | State | Jotai+TanStack, Zustand+TanStack, Redux RTK |
 | Styling | Emotion, Tailwind, Styled Components |
 | Testing | Jest, Vitest |
-
-프리셋으로 한 번에: `standard` (Pages+Jotai+Emotion+Jest) 또는 `modern-stack` (MUI+App+Zustand+Tailwind+Vitest)
 
 ---
 

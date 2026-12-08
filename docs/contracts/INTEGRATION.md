@@ -11,7 +11,7 @@
 
 | 컴포넌트 | 상태 | layer | 책임 | 입력 | 출력 (다른 컴포넌트가 소비) |
 |---|---|---|---|---|---|
-| **code-forge** | 🟢 wired | UX (Claude Code 플러그인) | 자연어/슬래시 → 단계별 워크플로우. 에이전트/스킬 수는 디스크가 진실. | 사용자 발화, `/start`, `/test`, `/setup` | `.claude/state/quality.jsonl`, `route.json`(emit-event), `bin/forge status --json` |
+| **code-forge** | 🟢 wired | UX (Claude Code 플러그인) | 자연어/슬래시 → 단계별 워크플로우. 에이전트/스킬 수는 디스크가 진실. | 사용자 발화, `/start`, `/test` | `.claude/state/quality.jsonl`, `route.json`(emit-event), `bin/forge status --json` |
 | **forge-glow** | 🟢 wired | observability (HUD) | 실시간 statusLine + Python rich TUI + tmux. 5-layer 데이터 (L1~L5). | stdin / transcript / `bin/forge` / OTel | statusLine 출력, `forge-glow-stats` TUI |
 | **flow-toolkit** | 📐 designed (휴면 — 사용자 보류, 마스터플랜 §3) | execution (멀티 모델 CLI) | policy / TC / spec / retro / doctor. | `flow workflow start <ticket>` | `.policy/*.json`, `~/.flow/projects/{repo}/` — **현재 생산 0** (CLI 미설치). 관문은 Foreman, 회고는 Whetstone(`forge whet`)이 대행 |
 | **forge-hearth** | 📐 designed (미가동) | reporting (markdown dashboard) | 다중 프로젝트 progress 집계. tracker-agnostic. | `sources.json` v2 / `~/.forge-glow/workflow.json` | `dashboard.md` — 입력 데이터 미존재로 미가동. 마스터플랜 10단계에서 재상정 |

@@ -71,7 +71,7 @@
 
 ## 스킬 (산출: `ls skills/*/SKILL.md | wc -l` — 2026-06-12 디스크 기준 재생성)
 
-> ⚠️ `/done` `/bug-fix` `/refactor` `/quality`는 **v4.0에서 폐지** — 규칙/훅으로 흡수됨. 대체 매핑은 [`docs/CATALOG.md`](CATALOG.md) 참조. 문서에 다시 추가하지 말 것.
+> ⚠️ `/done` `/bug-fix` `/refactor` `/quality`는 **v4.0에서 폐지**, `/setup`은 첫 작업의 환경 점검으로 대체 — 대체 매핑은 [`docs/CATALOG.md`](CATALOG.md) 참조. 문서에 다시 추가하지 말 것.
 
 ### 사용자 직접 호출
 
@@ -86,11 +86,10 @@
 | `/generate-test` | BDD 시나리오 기반 테스트 생성 (`/test`가 위임) |
 | `/debate` | 교차 모델 토론 — 토론·교차검증·"어느 쪽이 나을까" 요청에만. 지금 호스트가 아닌 로그인된 다른 모델을 고르고, 못 고르면 묻는다 |
 | `/research` | 구조화된 리서치 |
-| `/setup` | 스택 감지 + CLAUDE.md + AGENTS.md 생성. `--profile`로 .candidate/profile.md 생성 |
 | `/codex` | Codex 페어 프로그래밍 |
 | `/voice` | Forge Voice — 손목 보호 음성 입력 셋업/관리 (`docs/voice-input.md`) |
-| `/smith-create-agent` | 프로젝트 분석 → Smith 에이전트 생성 (setup이 자동 호출) |
-| `/smith-build` | Smith 인스턴스 컴파일 → 플랫 .md |
+| `/smith-create-agent` | 프로젝트 분석 → Smith 에이전트 생성 (Claude Code 전용) |
+| `/smith-build` | Smith 인스턴스 컴파일 → 플랫 .md (Claude Code 전용) |
 | `/setup-channels` | Telegram/Discord Channels 셋업 (폰 원격 접근) |
 | `/forge-status` | 상태 대시보드 (REFLECT flag + quality + state) |
 
@@ -105,7 +104,7 @@
 | `/crawler` | Playwright 크롤링 설계 |
 | `/startup-validator` | 새 서비스 아이디어 검증 |
 
-폐지 스킬 / 모듈 17개 / 프리셋 → [`docs/CATALOG.md`](CATALOG.md)
+폐지 스킬 / 모듈 17개 → [`docs/CATALOG.md`](CATALOG.md)
 
 ---
 

@@ -22,10 +22,6 @@ claude plugin marketplace add https://github.com/ggombee/forge-market.git
 
 # 2. Install the plugin
 claude plugin install code-forge
-
-# 3. Set up your project
-claude
-> /setup
 ```
 
 ### Option 2: Local clone
@@ -33,7 +29,6 @@ claude
 ```bash
 git clone https://github.com/ggombee/code-forge.git
 claude --plugin-dir /path/to/code-forge
-> /setup
 ```
 
 Add an alias to avoid retyping every time:
@@ -42,13 +37,14 @@ Add an alias to avoid retyping every time:
 alias claude-forge='claude --plugin-dir /path/to/code-forge'
 ```
 
-### What `/setup` does
+### First run
 
-Reads `package.json`, auto-detects your stack, and generates a project-specific `CLAUDE.md` + `AGENTS.md`.
-Stack selection and feature toggles (Smith / Whetstone / Bellows on/off) are handled interactively.
+There is no separate setup step. The environment check of your first task (`/start` etc.) handles it:
 
-- `CLAUDE.md` — stack rules + module references (Claude Code)
-- `AGENTS.md` — core thinking model propagation (compatible with Codex CLI and other tools)
+1. Test, lint and type-check commands come from the repository's instructions (`AGENTS.md`, `CLAUDE.md`) and `package.json` / build config.
+2. Which checks count as required is proposed only when there is evidence, such as existing CI or test setup.
+3. Only what the repository cannot answer is asked.
+4. Per-app conventions (commands, conventions, no-go areas) go straight into that app folder's `AGENTS.md`. No generated docs.
 
 ---
 
@@ -81,7 +77,6 @@ Instead of trusting auto-compact, it documents the context that lives only in th
 | `/research` | Fact-based structured research |
 | `/codex` | Pair programming with OpenAI Codex |
 | `/voice` | Voice input setup (local Whisper, hands-free) |
-| `/setup --profile` | Analyze project coding style → generate a profile |
 
 Full catalog: [docs/REFERENCE.md](docs/REFERENCE.md)
 
@@ -113,14 +108,14 @@ Routing policy (tier pin = cost control): [references/routing-policy.md](referen
 
 ---
 
-## Smith — the agent that builds agents
+## Smith — the agent that builds agents (Claude Code only)
 
 Agents are defined by splitting STATE (what the agent knows) and ACT (what the agent does), then compiled at build time.
 
 Project agents embed the thinking model (Blueprint) inline, so core rules work even without the plugin.
 
 ```
-/code-forge:smith-create-agent    # analyze project → auto-generate a custom agent (auto-triggered by setup)
+/code-forge:smith-create-agent    # analyze project → generate a custom agent (call it when you need it)
 /code-forge:smith-build           # manual build
 ```
 
@@ -128,7 +123,7 @@ Project agents embed the thinking model (Blueprint) inline, so core rules work e
 
 ## Stack modules
 
-`/setup` reads `package.json` and configures automatically. Or pick manually:
+Stack modules live in `modules/` and are read only when a task needs them. To pin modules for a project, list their paths in the app's `AGENTS.md`.
 
 | Category | Options |
 |---------|---------|
@@ -137,8 +132,6 @@ Project agents embed the thinking model (Blueprint) inline, so core rules work e
 | State | Jotai+TanStack, Zustand+TanStack, Redux RTK |
 | Styling | Emotion, Tailwind, Styled Components |
 | Testing | Jest, Vitest |
-
-Presets for quick setup: `standard` (Pages+Jotai+Emotion+Jest) or `modern-stack` (MUI+App+Zustand+Tailwind+Vitest)
 
 ---
 

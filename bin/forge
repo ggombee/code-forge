@@ -239,12 +239,12 @@ DRAFTEOF
     if [ -f "$LOCAL_MD" ]; then
       LOCAL_VER=$(grep -o 'version: *[0-9][0-9.]*' "$LOCAL_MD" | head -1 | grep -o '[0-9][0-9.]*' || echo "")
       if [ -n "$LOCAL_VER" ] && [ "$LOCAL_VER" != "${PLUGIN_VER:-}" ]; then
-        echo "🟡 버전 정합: 프로젝트 ${LOCAL_VER} vs 설치본 ${PLUGIN_VER:-?} — /setup 재실행 권장 (매 세션 버전 안내 뜨는 원인)"
+        echo "🟡 버전 정합: 프로젝트 ${LOCAL_VER} vs 설치본 ${PLUGIN_VER:-?} — 예전 /setup 기록. AGENTS.md·CLAUDE.md 안내를 확인한 뒤 .claude/code-forge.local.md를 지우면 매 세션 안내가 멈춤"
       else
         echo "✅ 버전 정합: ${LOCAL_VER:-?} == ${PLUGIN_VER:-?}"
       fi
     else
-      echo "⚪ 버전 정합: code-forge.local.md 없음 (/setup 미실행 프로젝트)"
+      echo "⚪ 버전 정합: code-forge.local.md 없음 (버전 기록 없는 프로젝트 — 정상)"
     fi
     # 4. flow 휴면
     if command -v flow >/dev/null 2>&1; then

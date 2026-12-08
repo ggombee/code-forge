@@ -113,8 +113,8 @@ if [ -f "$LOCAL_MD" ]; then
     echo ""
     echo "--- code-forge updated: v${PROJECT_CF_VERSION} → v${CURRENT_CF_VERSION} ---"
     echo ""
-    echo "CLAUDE.md와 AGENTS.md를 최신 버전에 맞게 업데이트합니다."
-    echo "사용자에게 알리고 /setup을 실행하세요."
+    echo "프로젝트 AGENTS.md·CLAUDE.md의 code-forge 관련 안내가 새 버전과 맞는지 확인하세요."
+    echo "이 알림은 예전 /setup이 남긴 .claude/code-forge.local.md 기준입니다. 확인 후 그 파일을 지우면 다시 뜨지 않습니다."
 
     # Smith 프로젝트 에이전트가 있으면 재컴파일도 안내
     if [ -d "$WORK_DIR_CHECK/.agents/agents" ]; then

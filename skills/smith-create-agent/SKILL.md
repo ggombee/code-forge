@@ -1,22 +1,17 @@
 ---
 name: smith-create-agent
-description: 프로젝트를 분석하여 Smith 2.0 에이전트를 생성한다. STATE class 조합과 ACT class를 선택하여 instance 에이전트를 만든다. "에이전트 만들어줘", "Smith 에이전트 생성", "create agent", "에이전트 세팅" 등의 요청에 사용한다.
+description: (Claude Code 전용) 프로젝트를 분석하여 Smith 2.0 에이전트를 생성한다. STATE class 조합과 ACT class를 선택하여 instance 에이전트를 만든다. "에이전트 만들어줘", "Smith 에이전트 생성", "create agent", "에이전트 세팅" 등의 요청에 사용한다.
 category: setup
 agent-system: Smith
 ---
 
 # Smith Create Agent
 
-프로젝트를 분석하고 Smith 2.0 에이전트 정의 파일을 생성하는 스킬.
+프로젝트를 분석하고 Smith 2.0 에이전트 정의 파일을 생성하는 스킬. Claude Code 전용이다(출력이 `.claude/agents/` 서브에이전트 형식).
 
 ## 호출 경로
 
-| 경로 | 동작 |
-|------|------|
-| 사용자 직접 (`/code-forge:smith-create-agent`) | Step 1부터 풀 실행 — 프로젝트 분석 + 대화형 확인 |
-| `/code-forge:setup`에서 위임 호출 (orchestrator) | **Step 1 스킵** — `.claude/profile.json`이 이미 Step 5에서 생성됐으므로 재사용. 즉시 Step 2 Deep Analysis부터 시작 |
-
-**위임 감지 방법**: `.claude/profile.json`이 현재 턴에 이미 존재하면 setup으로부터 위임된 호출로 간주한다. 사용자 재확인 질문을 생략하고 분석/생성 파이프라인으로 직행한다.
+사용자가 직접 호출한다 (`/code-forge:smith-create-agent`). Step 1부터 풀 실행 — 프로젝트 분석 + 대화형 확인. `.claude/profile.json`이 이미 있으면 Step 1의 스택 감지에 재사용한다.
 
 ## References
 
