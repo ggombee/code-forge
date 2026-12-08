@@ -126,6 +126,34 @@ if [ -f "$LOCAL_MD" ]; then
 fi
 
 # ─────────────────────────────────────────────
+# 설치된 스킬의 미커밋 변경 알림 (판이 갈라지지 않게)
+# ─────────────────────────────────────────────
+# 플러그인 설치본이 Git 작업 폴더(로컬 클론)이거나 ~/.claude/skills 항목이 Git 작업 폴더를
+# 가리킬 때만 본다. 마켓플레이스 캐시처럼 Git이 아니면 조용히 넘어간다.
+list_dirty_skills() {
+  local seen=" " dir out
+  for dir in "$PLUGIN_ROOT/skills" "$HOME"/.claude/skills/*; do
+    [ -d "$dir" ] || continue
+    dir=$(cd "$dir" 2>/dev/null && pwd -P) || continue
+    case "$seen" in *" $dir "*) continue ;; esac
+    seen="$seen$dir "
+    git -C "$dir" rev-parse --is-inside-work-tree >/dev/null 2>&1 || continue
+    out=$(git -C "$dir" status --porcelain -- . 2>/dev/null) || continue
+    if [ -n "$out" ]; then
+      printf -- '- %s\n' "$dir"
+      printf '%s\n' "$out" | head -5
+    fi
+  done
+}
+DIRTY_SKILLS=$(list_dirty_skills || true)
+if [ -n "$DIRTY_SKILLS" ]; then
+  echo ""
+  echo "--- 설치된 스킬에 미커밋 변경이 있습니다. 열린 세션마다 동작이 달라질 수 있습니다 ---"
+  echo "$DIRTY_SKILLS"
+  echo "---"
+fi
+
+# ─────────────────────────────────────────────
 # 프로젝트 컨텍스트 주입 (Claude additionalContext)
 # ─────────────────────────────────────────────
 # 디폴트: full — git changed files + stack 정보까지 (현행 유지)
