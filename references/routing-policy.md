@@ -39,7 +39,7 @@
 
 ## 4. 결정 시점과 운반
 
-- 라우팅 결정은 **/start GROUND→PLAN 경계에서 1회** (scout의 저비용 신호 수신 후) — per-phase 재라우팅 churn 금지.
+- `/start`의 준비 단계에서 파일 수가 아니라 불확실성·공유 계약·위험으로 복잡도를 판단한다. 로컬 도구로 부족할 때만 역할에 맞는 모델을 선택한다.
 - 결정의 운반: `bin/forge emit-event` → `.claude/state/route.json` (latest-only) → `bin/forge status --json`의 `route` 키 → HUD 표시 (Phase 2-3 플래그 뒤). 계약: `docs/contracts/event-schema.md`.
 - RoutingDecision shape (canonical — `workspace/archive/OVERHAUL_PLAN.md` §5, 2026-06-12 archive 이동): `{agent, model(tier), model_version(표시전용), role, effort_per_phase, cross_vendor}`.
 
@@ -51,7 +51,7 @@
 |---|---|---|---|
 | **LOW** | low | low | 바로 구현 — 권고 표시 생략 가능 |
 | **MEDIUM** | medium (패턴 불명확 시 high) | medium | 기본 일꾼 레인 |
-| **HIGH** | high (새 아키텍처면 xhigh) | high | Plan 에이전트 동반 (§3-3) |
+| **HIGH** | high (새 아키텍처면 xhigh) | high | 설계와 위험을 먼저 검토. 계획 에이전트는 필수 아님 |
 
 - **AUTO_EFFORT_MAX=xhigh** — auto 경로 권고 상한. `max`/`ultracode`는 manual-only (§3과 동일).
 - **상수 위치는 이 표가 유일본** — `routing.json` 신설은 기각 (2026-06-12 결정: 소비자가 /start 권고 1곳뿐인데 파일 추가는 과잉. 소비자가 2곳+ 되면 재상정).
