@@ -84,7 +84,7 @@
 | `/setup-e2e` | Playwright E2E 환경 세팅 |
 | `/cleanup` | 산출물 정리 (design-refs, test-results, .claude/state) |
 | `/generate-test` | BDD 시나리오 기반 테스트 생성 (`/test`가 위임) |
-| `/debate` | 교차 모델 토론 |
+| `/debate` | 교차 모델 토론 — 토론·교차검증·"어느 쪽이 나을까" 요청에만. 지금 호스트가 아닌 로그인된 다른 모델을 고르고, 못 고르면 묻는다 |
 | `/research` | 구조화된 리서치 |
 | `/setup` | 스택 감지 + CLAUDE.md + AGENTS.md 생성. `--profile`로 .candidate/profile.md 생성 |
 | `/codex` | Codex 페어 프로그래밍 |
