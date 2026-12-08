@@ -65,7 +65,7 @@ Follow-ups like completion-validation and bug-fixing aren't separate skills; the
 
 ### `/handoff` — cut a session, continue later
 
-Instead of trusting auto-compact, it documents the context that lives only in the conversation (decisions, rationale, open questions) into `progress.md`, then copies a kickoff prompt for the next session to your clipboard. The next session picks it back up via session-init injection.
+It records decisions, rationale and progress in one active checkpoint whenever a decision lands or a stage ends, and hands off from that record when the context is full or you ask. "Hand off" opens a new session when the tool supports it, confirms it started, then closes the old one; otherwise it copies the prompt. When every item is done it calls `/cleanup`.
 
 ### Other key skills
 

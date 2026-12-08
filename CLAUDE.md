@@ -23,7 +23,7 @@ claude plugin install code-forge
 
 ```
 /start feature.md   → 새 결함·기능: 준비 → 구현 → 검증 → 커밋 → PR (로컬 규칙이 있으면 따름; 완료 검증/버그 옵션 제시는 규칙·훅에 흡수 — docs/CATALOG.md)
-/handoff            → 세션 핸드오프 (중요 맥락 → progress.md + 킥오프 프롬프트 클립보드)
+/handoff            → 결정·단계 종료 때 체크포인트 기록, 요청 시 새 세션 열어 인계 (못 열면 프롬프트 복사)
 /test               → 준비된 명세의 검증과 테스트 실행 (유닛/E2E/세팅 자동 라우팅)
 ```
 
