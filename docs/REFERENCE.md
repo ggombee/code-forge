@@ -77,8 +77,8 @@
 
 | 스킬 | 용도 |
 |------|------|
-| `/start` | MD/Jira/텍스트 → 분석 → 구현 → 검증 → 커밋 → PR. `--auto` 비블로킹 |
-| `/handoff` | 세션 핸드오프 — 중요 맥락 → progress.md 갱신 + 킥오프 프롬프트 클립보드 복사 |
+| `/start` | 요구사항 → 경로별 준비 → 구현 → 실제 호출자 검증. `--plan-only`는 준비만 수행하며, 커밋·게시는 별도 승인. |
+| `/handoff` | 기존 체크포인트의 `CURRENT`와 다음 행동 전달. 사용자 지정 문서는 킥오프에 전달된 경로에서 읽음 |
 | `/test` | 테스트 통합 진입점 (유닛/E2E/세팅 자동 라우팅) |
 | `/e2e` | 화면 단위 E2E 자동화 (Figma/코드 → Playwright → Forge Loop) |
 | `/setup-e2e` | Playwright E2E 환경 세팅 |
@@ -146,9 +146,9 @@
 
 | 파일 | 역할 |
 |------|------|
-| `reflect.flag` | quality-gate 실패 시 다음 세션 ADAPT 강제 |
+| `reflect.flag` | 미해결 검사 실패의 재개 참고. 현재 검사 결과를 대신하지 않음 |
 | `quality.jsonl` | 검증 이벤트 로그 (외부 도구 소비) |
-| `progress.md` | 작업 이어가기 + 의사결정 누적 (`/start` append, `/handoff` 갱신, session-init 주입) |
+| `progress.md` | 별도 정본이 없을 때만 쓰는 기본 체크포인트. SessionStart는 `CURRENT`를 우선 읽음 |
 | `route.json` | (예정) 실시간 라우팅 스냅샷 — `event-schema.md` §1 HYBRID |
 | `notepad.md` | (옵션) 사용자 작업 메모 |
 | `decisions.md` | (옵션) 설계 결정 누적 |
