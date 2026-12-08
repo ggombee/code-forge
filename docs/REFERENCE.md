@@ -77,9 +77,9 @@
 
 | 스킬 | 용도 |
 |------|------|
-| `/start` | 요구사항 → 경로별 준비 → 구현 → 실제 호출자 검증. `--plan-only`는 준비만 수행하며, 커밋·게시는 별도 승인. |
+| `/start` | 새 결함 수정·기능 구현: 경로별 준비 → 구현 → 실제 호출자 검증 → 커밋 → PR. 로컬 규칙이 있으면 따름. `--plan-only`는 준비만 |
 | `/handoff` | 기존 체크포인트의 `CURRENT`와 다음 행동 전달. 사용자 지정 문서는 킥오프에 전달된 경로에서 읽음 |
-| `/test` | 테스트 통합 진입점 (유닛/E2E/세팅 자동 라우팅) |
+| `/test` | 준비된 명세의 검증과 테스트 실행 (유닛/E2E/세팅 자동 라우팅) |
 | `/e2e` | 화면 단위 E2E 자동화 (Figma/코드 → Playwright → Forge Loop) |
 | `/setup-e2e` | Playwright E2E 환경 세팅 |
 | `/cleanup` | 산출물 정리 (design-refs, test-results, .claude/state) |

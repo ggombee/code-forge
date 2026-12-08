@@ -22,9 +22,9 @@ claude plugin install code-forge
 ## 핵심 워크플로우
 
 ```
-/start feature.md   → 분석 → 구현 → 검증 → 커밋 → PR (원큐; 완료 검증/버그 옵션 제시는 규칙·훅에 흡수 — docs/CATALOG.md)
+/start feature.md   → 새 결함·기능: 준비 → 구현 → 검증 → 커밋 → PR (로컬 규칙이 있으면 따름; 완료 검증/버그 옵션 제시는 규칙·훅에 흡수 — docs/CATALOG.md)
 /handoff            → 세션 핸드오프 (중요 맥락 → progress.md + 킥오프 프롬프트 클립보드)
-/test               → 테스트 통합 진입점 (유닛/E2E/세팅 자동 라우팅)
+/test               → 준비된 명세의 검증과 테스트 실행 (유닛/E2E/세팅 자동 라우팅)
 /setup              → 스택 감지 → CLAUDE.md + AGENTS.md 생성
 ```
 

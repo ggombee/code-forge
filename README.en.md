@@ -54,18 +54,17 @@ Stack selection and feature toggles (Smith / Whetstone / Bellows on/off) are han
 
 ## What it does
 
-### `/start feature.md` — from spec to PR in one command
+### `/start feature.md` — from a defect or feature to a PR
 
-Write requirements in a Markdown file. It runs analysis → design review → implementation → tests → lint → commit → PR, all in one flow.
-It asks you twice: "Implement this?" and "Commit?"
+New defect fixes and features: path-by-path preparation → implementation → real-caller verification → commit → PR. If your user or repository instructions restrict commits, pushes or PRs, those local rules win. `--plan-only` stops after preparation.
 
 ```
-/start feature.md              # full flow
+/start feature.md              # prepare → implement → verify → commit → PR
 /start feature.md --plan-only  # analysis and plan only
 /start "change button color"   # free text works too
 ```
 
-It judges complexity itself — skips exploration for LOW, runs a Plan agent first for HIGH.
+It judges complexity by uncertainty, shared contracts and risk, not by file count.
 Follow-ups like completion-validation and bug-fixing aren't separate skills; they're absorbed into rules and hooks (replacement mapping: [docs/CATALOG.md](docs/CATALOG.md)).
 
 ### `/handoff` — cut a session, continue later
@@ -76,7 +75,7 @@ Instead of trusting auto-compact, it documents the context that lives only in th
 
 | Skill | What it does |
 |-------|-------------|
-| `/test` | Unified test entry point — routes to unit / E2E / setup automatically |
+| `/test` | Verify a prepared spec and run tests — routes to unit / E2E / setup automatically |
 | `/e2e` | Screen-level E2E automation (Playwright + autonomous run loop) |
 | `/debate` | Run a structured debate between models to decide direction |
 | `/research` | Fact-based structured research |
