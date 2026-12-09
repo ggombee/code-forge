@@ -107,6 +107,24 @@ class HintTest(unittest.TestCase):
             del os.environ["FORGE_LOOP_CONTEXT_WINDOW"]
         self.assertIn("handoff 스킬", high.stdout.decode())
 
+    def test_status_all_finds_active_repos_and_worktrees(self):
+        self.activate()
+        idle = os.path.join(self.tmp.name, "idle")
+        subprocess.run(["git", "init", "-q", idle], check=True)
+        subprocess.run(["git", "-C", self.repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+                        "commit", "-q", "--allow-empty", "-m", "init"], check=True)
+        tree = os.path.join(self.repo, ".forge", "wt")
+        subprocess.run(["git", "-C", self.repo, "worktree", "add", "-q", tree], check=True)
+        state = os.path.join(self.repo, ".git", "worktrees", "wt", "forge-loop")
+        os.makedirs(state)
+        with open(os.path.join(state, "active.json"), "w", encoding="utf-8") as handle:
+            json.dump({"profile": "p", "spec": "s", "work": "W-2"}, handle)
+        result = self.run_hint("status", "--all", "--root", self.tmp.name, "--json", state="running")
+        report = json.loads(result.stdout)
+        self.assertEqual(report["scanned"], 3)
+        found = {(os.path.realpath(row["folder"]), row["work"]) for row in report["active"]}
+        self.assertEqual(found, {(os.path.realpath(self.repo), "W-1"), (os.path.realpath(tree), "W-2")})
+
 
 if __name__ == "__main__":
     unittest.main()

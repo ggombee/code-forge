@@ -20,6 +20,7 @@
 - 활성 작업 = 현재 작업 폴더의 Git 디렉터리에 있는 `forge-loop/active.json` (`profile`, `spec`, `work`). 워크트리마다 Git 디렉터리가 따로라서 다른 워크트리의 명세로 켜지지 않는다. 커밋되지 않는다.
 - 켜기: `forge-loop-hint activate --profile <파일> --spec <명세>`. `next --json`이 성공하고 작업 번호가 나올 때만 켠다.
 - 끄기: `forge-loop-hint deactivate`. 마감(`close`)이 끝나면 끈다.
+- 모아 보기: `forge-loop-hint status --all [--root <폴더>...] [--json]`. 루트 아래 저장소와 그 worktree를 훑어 루프가 켜진 곳, 상태, 다음 행동, Stop에서 붙잡은 횟수를 보여 준다. 기본 루트는 `FORGE_LOOP_ROOTS`(`:` 구분) 또는 `~/Desktop/pro`다. 읽기만 한다.
 
 ## 이벤트별 동작
 

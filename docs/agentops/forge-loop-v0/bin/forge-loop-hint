@@ -240,7 +240,61 @@ def _deactivate(_args):
     return 0
 
 
-def _status(_args):
+SKIP_DIRS = {"node_modules", ".venv", "venv", "dist", "build", ".next", ".cache", "target"}
+
+
+def _git_dirs(roots, depth):
+    """루트 아래 저장소의 Git 디렉터리와, 그 저장소에 딸린 worktree의 Git 디렉터리를 (작업 폴더, Git 디렉터리)로 낸다."""
+    seen = set()
+    for root in roots:
+        root = os.path.realpath(os.path.expanduser(root))
+        base_depth = root.rstrip(os.sep).count(os.sep)
+        for current, dirs, _files in os.walk(root):
+            if current.count(os.sep) - base_depth >= depth:
+                dirs[:] = []
+            git_dir = os.path.join(current, ".git")
+            if os.path.isdir(git_dir) and git_dir not in seen:
+                seen.add(git_dir)
+                yield current, git_dir
+                worktrees = os.path.join(git_dir, "worktrees")
+                for name in sorted(os.listdir(worktrees)) if os.path.isdir(worktrees) else []:
+                    pointer = os.path.join(worktrees, name, "gitdir")
+                    try:
+                        with open(pointer, encoding="utf-8") as handle:
+                            work_dir = os.path.dirname(handle.read().strip())
+                    except OSError:
+                        work_dir = os.path.join(worktrees, name)
+                    yield work_dir, os.path.join(worktrees, name)
+            dirs[:] = [d for d in dirs if d != ".git" and d not in SKIP_DIRS and not d.startswith(".")
+                       or d in (".forge", ".claude", ".worktrees")]
+
+
+def _status_all(args):
+    roots = args.root or os.environ.get("FORGE_LOOP_ROOTS", "~/Desktop/pro").split(os.pathsep)
+    rows, scanned = [], 0
+    for work_dir, git_dir in _git_dirs(roots, args.depth):
+        scanned += 1
+        state_dir = os.path.join(git_dir, "forge-loop")
+        active = _load_json(os.path.join(state_dir, "active.json"), {})
+        if not active:
+            continue
+        blocks = len(_load_json(os.path.join(state_dir, "stop-blocks.json"), {}))
+        info, error = _next(active)
+        rows.append({"folder": work_dir, "work": active.get("work", ""),
+                     "state": info["state"] if info else "판정 실패",
+                     "next": info.get("next", "") if info else error, "stop_blocks": blocks})
+    if args.json:
+        print(json.dumps({"scanned": scanned, "active": rows}, ensure_ascii=False, indent=1))
+        return 0
+    print(f"살펴본 작업 폴더 {scanned}개, 루프가 켜진 곳 {len(rows)}개 (루트: {', '.join(roots)})")
+    for row in rows:
+        print(f"- {row['folder']}\n  작업 {row['work']}: {row['state']} · 붙잡은 횟수 {row['stop_blocks']}\n  다음: {row['next']}")
+    return 0
+
+
+def _status(args):
+    if args.all:
+        return _status_all(args)
     state_dir = _state_dir(os.getcwd())
     active = _load_json(os.path.join(state_dir, "active.json"), {}) if state_dir else {}
     if not active:
@@ -259,7 +313,11 @@ def main(argv):
     activate.add_argument("--profile", required=True)
     activate.add_argument("--spec", required=True)
     commands.add_parser("deactivate")
-    commands.add_parser("status")
+    status = commands.add_parser("status")
+    status.add_argument("--all", action="store_true", help="여러 저장소·worktree를 훑어 루프가 켜진 곳을 모아 본다")
+    status.add_argument("--root", action="append", help="훑을 폴더(여러 번). 기본: FORGE_LOOP_ROOTS 또는 ~/Desktop/pro")
+    status.add_argument("--depth", type=int, default=5, help="루트 아래로 내려갈 깊이")
+    status.add_argument("--json", action="store_true")
     for event in ("session-start", "prompt", "pre-compact", "stop"):
         hook = commands.add_parser(event)
         hook.add_argument("--host", choices=("claude", "codex"), default="claude")
