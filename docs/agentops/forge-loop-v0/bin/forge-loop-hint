@@ -1,0 +1,281 @@
+#!/usr/bin/env python3
+"""forge-loop 판정을 호스트 훅용 지시문으로 바꾸는 어댑터 (HOSTS.md).
+
+판정은 `forge-loop next --json`이 한다. 이 파일은 그 출력을 읽어 맥락 주입 글이나 Stop 붙잡기로 바꿀 뿐이다.
+원장에 쓰지 않고, 명령을 실행하지 않는다. 활성 작업이 없으면 아무것도 출력하지 않는다.
+
+    forge-loop-hint activate --profile <파일> --spec <명세>
+    forge-loop-hint deactivate
+    forge-loop-hint status
+    forge-loop-hint <session-start|prompt|pre-compact|stop> [--host claude|codex]   # 훅에서 부른다. stdin에 훅 입력 JSON
+"""
+import argparse
+import json
+import os
+import subprocess
+import sys
+
+CONTINUE_STATES = ("ready", "running", "verified")
+WAIT_STATES = ("blocked", "awaiting-approval", "invalid", "cancelled")
+EVENT_NAMES = {"session-start": "SessionStart", "prompt": "UserPromptSubmit"}
+FRESHNESS = "verify 뒤 코드가 바뀌었는지 도구가 확인하지 못한다. 바뀌었으면 verify를 다시 돌린다."
+NOTICE = "이 글은 forge-loop 판정이며 새 실행 권한이 아니다. 실행은 loop 스킬 절차와 기존 권한을 따른다."
+
+
+def _forge_loop_bin():
+    override = os.environ.get("FORGE_LOOP_BIN")
+    if override:
+        return override
+    return os.path.join(os.path.dirname(os.path.realpath(__file__)), "forge-loop")
+
+
+def _read_payload():
+    if sys.stdin is None or sys.stdin.isatty():
+        return {}
+    raw = sys.stdin.read()
+    if not raw.strip():
+        return {}
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _git_dir(cwd):
+    try:
+        result = subprocess.run(["git", "-C", cwd, "rev-parse", "--absolute-git-dir"],
+                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if result.returncode != 0:
+        return None
+    return result.stdout.decode().strip() or None
+
+
+def _state_dir(cwd):
+    git_dir = _git_dir(cwd)
+    return os.path.join(git_dir, "forge-loop") if git_dir else None
+
+
+def _load_json(path, default):
+    try:
+        with open(path, encoding="utf-8") as handle:
+            data = json.load(handle)
+    except (OSError, ValueError):
+        return default
+    return data if isinstance(data, type(default)) else default
+
+
+def _write_json(path, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    temp = path + ".tmp"
+    with open(temp, "w", encoding="utf-8") as handle:
+        json.dump(data, handle, ensure_ascii=False, indent=1)
+    os.replace(temp, path)
+
+
+def _next(active):
+    """판정을 읽는다. 실패하면 (None, 이유)."""
+    command = [_forge_loop_bin(), "next", active["spec"], "--profile", active["profile"], "--json"]
+    try:
+        result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return None, f"forge-loop next 실행 실패: {error}"
+    try:
+        info = json.loads(result.stdout.decode() or "null")
+    except ValueError:
+        info = None
+    if not isinstance(info, dict) or not info.get("work") or not info.get("state"):
+        reason = result.stderr.decode().strip().splitlines()[-1:] or [f"종료 코드 {result.returncode}"]
+        return None, "forge-loop next 출력을 읽지 못했다: " + reason[0]
+    return info, None
+
+
+def _summary(info, active):
+    parts = [f"[forge-loop] 작업 {info['work']}: {info['state']} — {info.get('state_words', '')}."]
+    if info.get("waiting"):
+        parts.append(f"기다리는 것: {info['waiting']}.")
+    parts.append(f"다음 행동: {info.get('next', '')}.")
+    checkpoint = info.get("handoff") or info.get("record")
+    if checkpoint:
+        parts.append(f"체크포인트: {checkpoint}.")
+    parts.append(f"명세: {active['spec']}, 프로필: {active['profile']}.")
+    return " ".join(parts)
+
+
+def _context_ratio(payload):
+    window = os.environ.get("FORGE_LOOP_CONTEXT_WINDOW")
+    path = payload.get("transcript_path")
+    if not window or not path:
+        return None
+    try:
+        window = float(window)
+        with open(path, "rb") as handle:
+            handle.seek(0, os.SEEK_END)
+            handle.seek(max(0, handle.tell() - 262144))
+            lines = handle.read().decode("utf-8", "replace").splitlines()
+    except (OSError, ValueError):
+        return None
+    for line in reversed(lines):
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue
+        message = entry.get("message") if isinstance(entry, dict) else None
+        usage = message.get("usage") if isinstance(message, dict) else None
+        if isinstance(usage, dict):
+            used = sum(int(usage.get(key) or 0) for key in
+                       ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens", "output_tokens"))
+            return used / window if window > 0 else None
+    return None
+
+
+def _context_line(payload):
+    ratio = _context_ratio(payload)
+    if ratio is None:
+        return ""
+    handoff_at = float(os.environ.get("FORGE_LOOP_HANDOFF_AT", "0.85"))
+    checkpoint_at = float(os.environ.get("FORGE_LOOP_CHECKPOINT_AT", "0.70"))
+    if ratio >= handoff_at:
+        return f" 컨텍스트 {ratio:.0%}: 체크포인트를 갱신하고 handoff 스킬로 새 세션에 넘긴다."
+    if ratio >= checkpoint_at:
+        return f" 컨텍스트 {ratio:.0%}: 체크포인트를 최신으로 갱신한다."
+    return ""
+
+
+def _emit_context(event, host, text):
+    if event == "pre-compact":
+        print(text)
+        return
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": EVENT_NAMES[event], "additionalContext": text}},
+                     ensure_ascii=False))
+
+
+def _stop(info, active, state_dir, payload):
+    if payload.get("stop_hook_active"):
+        return None
+    state = info["state"]
+    if state in CONTINUE_STATES:
+        key = f"{info['work']}|{state}|{info.get('next', '')}"
+        reason = (f"[forge-loop] 작업 {info['work']}이 끝나지 않았다({state}). 다음 행동을 이어 간다: {info.get('next', '')}. "
+                  "사람의 결정이 필요하면 그 질문만 남기고 멈춘다. " + NOTICE)
+    elif state == "confirmed":
+        key = f"{info['work']}|close"
+        reason = (f"[forge-loop] 작업 {info['work']}이 끝났다. 마감: `forge-loop close {info['work']} --profile "
+                  f"{active['profile']} --json`을 읽고 handoff 스킬의 마감 절차를 따른다. {FRESHNESS} "
+                  "마감이 끝나면 `forge-loop-hint deactivate`. " + NOTICE)
+    else:
+        return None
+    blocks_path = os.path.join(state_dir, "stop-blocks.json")
+    blocks = _load_json(blocks_path, {})
+    if key in blocks:
+        return None
+    blocks[key] = True
+    _write_json(blocks_path, blocks)
+    return reason
+
+
+def _hook(event, host, payload):
+    cwd = payload.get("cwd") or os.getcwd()
+    state_dir = _state_dir(cwd)
+    if not state_dir:
+        return 0
+    active = _load_json(os.path.join(state_dir, "active.json"), {})
+    if not active.get("spec") or not active.get("profile"):
+        return 0
+    info, error = _next(active)
+    if info is None:
+        if event == "stop":
+            print(f"[forge-loop] {error}", file=sys.stderr)
+        else:
+            _emit_context(event, host, f"[forge-loop] 판정을 읽지 못했다: {error}. 실행 지시가 아니다.")
+        return 0
+    if event == "stop":
+        reason = _stop(info, active, state_dir, payload)
+        if reason:
+            print(json.dumps({"decision": "block", "reason": reason}, ensure_ascii=False))
+        return 0
+    text = _summary(info, active)
+    if event == "prompt":
+        text += _context_line(payload)
+    elif info["state"] in ("reviewed", "published", "confirmed"):
+        text += " " + FRESHNESS
+    if event == "session-start":
+        text += " " + NOTICE
+    _emit_context(event, host, text)
+    return 0
+
+
+def _activate(args):
+    state_dir = _state_dir(os.getcwd())
+    if not state_dir:
+        print("forge-loop-hint: Git 작업 폴더 안에서 실행한다", file=sys.stderr)
+        return 2
+    active = {"profile": os.path.realpath(args.profile), "spec": os.path.realpath(args.spec)}
+    for key in ("profile", "spec"):
+        if not os.path.isfile(active[key]):
+            print(f"forge-loop-hint: {key} 파일이 없다: {active[key]}", file=sys.stderr)
+            return 2
+    info, error = _next(active)
+    if info is None:
+        print(f"forge-loop-hint: 켜지 않았다. {error}", file=sys.stderr)
+        return 2
+    active["work"] = info["work"]
+    _write_json(os.path.join(state_dir, "active.json"), active)
+    print(f"켰다: 작업 {info['work']} ({info['state']}) — {os.path.join(state_dir, 'active.json')}")
+    return 0
+
+
+def _deactivate(_args):
+    state_dir = _state_dir(os.getcwd())
+    if not state_dir:
+        return 0
+    for name in ("active.json", "stop-blocks.json"):
+        try:
+            os.remove(os.path.join(state_dir, name))
+        except FileNotFoundError:
+            pass
+    print("껐다")
+    return 0
+
+
+def _status(_args):
+    state_dir = _state_dir(os.getcwd())
+    active = _load_json(os.path.join(state_dir, "active.json"), {}) if state_dir else {}
+    if not active:
+        print("활성 작업 없음")
+        return 0
+    info, error = _next(active)
+    print(_summary(info, active) if info else f"활성 작업 {active.get('work')}: {error}")
+    return 0
+
+
+def main(argv):
+    parser = argparse.ArgumentParser(prog="forge-loop-hint", description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    commands = parser.add_subparsers(dest="command", required=True)
+    activate = commands.add_parser("activate")
+    activate.add_argument("--profile", required=True)
+    activate.add_argument("--spec", required=True)
+    commands.add_parser("deactivate")
+    commands.add_parser("status")
+    for event in ("session-start", "prompt", "pre-compact", "stop"):
+        hook = commands.add_parser(event)
+        hook.add_argument("--host", choices=("claude", "codex"), default="claude")
+    args = parser.parse_args(argv)
+    if args.command == "activate":
+        return _activate(args)
+    if args.command == "deactivate":
+        return _deactivate(args)
+    if args.command == "status":
+        return _status(args)
+    try:
+        return _hook(args.command, args.host, _read_payload())
+    except Exception as error:  # 훅은 호스트를 멈추게 하지 않는다. 판정 실패는 지시로 바꾸지 않는다.
+        print(f"[forge-loop] 훅 오류: {error}", file=sys.stderr)
+        return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
