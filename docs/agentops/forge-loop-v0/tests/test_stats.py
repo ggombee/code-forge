@@ -4,7 +4,6 @@ import copy
 import os
 import sys
 import unittest
-from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib"))
 
@@ -570,18 +569,14 @@ class ReadinessTest(unittest.TestCase):
         self.assertFalse(result["done"])
         self.assertEqual(result["not_passed"], ["TC-1"])
 
-    def test_require_seal_is_passed_to_lint(self) -> None:
-        lint = mock.Mock(return_value={"status": "draft", "errors": [], "warnings": []})
-        with mock.patch.object(spec_module, "lint_spec", lint):
-            spec = full_spec()
-            result = stats.readiness(spec, [GATE_PASS, TOOL_PASS], require_seal=True)
-            lint.assert_called_once_with(spec, require_seal=True, approval_from_grade=0)
-            self.assertEqual(result["spec_status"], "draft")
-            self.assertFalse(result["done"])
-            stats.readiness(spec, [GATE_PASS, TOOL_PASS])
-            lint.assert_called_with(spec, require_seal=False, approval_from_grade=0)
-            stats.readiness(spec, [GATE_PASS, TOOL_PASS], approval_from_grade=2)
-            lint.assert_called_with(spec, require_seal=False, approval_from_grade=2)
+    def test_unsealed_approval_blocks_completion_only_when_required(self) -> None:
+        spec = full_spec()
+        records = [GATE_PASS, TOOL_PASS]
+        result = stats.readiness(spec, records, require_seal=True)
+        self.assertEqual(result["spec_status"], "draft")
+        self.assertFalse(result["done"])
+        self.assertTrue(stats.readiness(spec, records)["done"])
+        self.assertTrue(stats.readiness(spec, records, require_seal=True, approval_from_grade=2)["done"])
 
     def test_changed_tests_make_a_passed_gate_stale(self) -> None:
         records = [GATE_PASS, TOOL_PASS]

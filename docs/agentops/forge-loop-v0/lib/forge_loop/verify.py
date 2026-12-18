@@ -26,12 +26,7 @@ _RECHECK_RANK = {"pass": 1, "blocked": 2, "error": 3, "fail": 4}
 
 def policy(profile: Dict[str, Any]) -> Dict[str, Any]:
     """프로필의 승인 규칙. 명세 검사(`lint_spec`)에 넘긴다. 끝 판정과 보기에는 `end_rules`를 넘긴다."""
-    approval = profile.get("approval") if isinstance(profile.get("approval"), dict) else {}
-    grade = approval.get("required_from_grade", 0)
-    return {
-        "require_seal": bool(approval.get("require_seal")),
-        "approval_from_grade": grade if isinstance(grade, int) and not isinstance(grade, bool) else 0,
-    }
+    return profile_module.approval_policy(profile)
 
 
 def review_from_grade(profile: Dict[str, Any]) -> Optional[int]:
@@ -212,6 +207,12 @@ def _git(base_dir: str, *args: str) -> Optional[bytes]:
     except (OSError, subprocess.TimeoutExpired):
         return None
     return done.stdout if done.returncode == 0 else None
+
+
+def worktree_root(base_dir: str) -> Optional[str]:
+    """같은 저장소의 연결 워크트리도 구별한다. Git 작업 폴더가 아니면 `None`."""
+    top = _git(base_dir, "rev-parse", "--show-toplevel")
+    return os.path.realpath(os.fsdecode(top.removesuffix(b"\n"))) if top else None
 
 
 def resolve_commit(base_dir: str, ref: str) -> Optional[str]:

@@ -6,6 +6,7 @@ import copy
 import fnmatch
 import json
 import os
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 DEFAULT_PROFILE: Dict[str, Any] = {
@@ -128,7 +129,33 @@ def load_profile(path: Optional[str]) -> dict:
         raise ValueError(f"프로필의 맨 위는 객체여야 한다({path})")
     merged = _merge(DEFAULT_PROFILE, loaded, "")
     _check_open_values(merged)
+    # 자동 등록 프로필에만 요청 예외를 연다. 복사본·다른 작업·엄격한 설정은 제외한다.
+    approval = merged["approval"]
+    key = approval.pop("local_request", None)
+    merged.pop("_local_binding", None)
+    if (isinstance(key, str) and approval == {"require_seal": True, "required_from_grade": 2}
+            and not merged["risk_paths"] and not merged["selection"]["full"] and merged["data_dir"] == "data"):
+        from . import activation
+        profile = Path(path).absolute()
+        directory = profile.parent
+        folder = directory.parent
+        if folder.name == key and profile.resolve() == profile and activation.belongs(
+                activation.state_dir(project_root(merged, str(directory))), str(folder)):
+            # 마감 뒤 active.json이 사라져도 같은 작업의 과거 판정을 재현한다.
+            if profile.name == "profile.json":
+                merged["_local_binding"] = {"request": key, "work": directory.name,
+                                            "spec": str(directory / f"{directory.name}.md")}
     return merged
+
+
+def approval_policy(profile: dict) -> dict:
+    approval = profile.get("approval") if isinstance(profile.get("approval"), dict) else {}
+    grade = approval.get("required_from_grade", 0)
+    rules = {"require_seal": bool(approval.get("require_seal")),
+             "approval_from_grade": grade if isinstance(grade, int) and not isinstance(grade, bool) else 0}
+    if profile.get("_local_binding"):
+        rules["local_binding"] = profile["_local_binding"]
+    return rules
 
 
 def ledger_path(profile: dict, profile_dir: str) -> str:

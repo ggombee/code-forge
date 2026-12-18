@@ -331,6 +331,7 @@ def _broke_after(spec: dict, later: list[dict]) -> bool:
 def readiness(
     spec: dict, records: list[dict], require_seal: bool = False, changed_tests: Sequence[str] = (),
     approval_from_grade: int = 0, review_from_grade: int | None = None, bad_evidence: Sequence[str] = (),
+    local_binding: dict | None = None,
 ) -> dict:
     """이 작업을 끝났다고 말할 수 있는지와, 아니라면 그 이유. 모두 명세와 기록에서 센다.
 
@@ -340,7 +341,8 @@ def readiness(
     """
     lost = _ids(bad_evidence)
     changed = [changed_tests] if isinstance(changed_tests, str) else [str(path) for path in changed_tests]
-    lint = spec_module.lint_spec(spec, require_seal=require_seal, approval_from_grade=approval_from_grade)
+    lint = spec_module.lint_spec(spec, require_seal=require_seal, approval_from_grade=approval_from_grade,
+                                 local_binding=local_binding)
     spec_status = _text(lint.get("status")) or UNKNOWN
     tcs = [tc for tc in spec.get("tcs") or [] if isinstance(tc, dict) and _text(tc.get("id"))]
     tc_ids = [_text(tc.get("id")) for tc in tcs]

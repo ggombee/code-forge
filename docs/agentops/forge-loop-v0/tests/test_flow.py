@@ -155,11 +155,33 @@ class StateTest(unittest.TestCase):
         ready = {"done": False, "reasons": ["따로 평가가 없다"], "review": {"required": True, "state": "none"}}
         self.assertEqual(flow.state("ready", ready, self.summary(), True, False), "verified")
 
-    def test_done_is_reviewed_then_published_then_confirmed(self) -> None:
-        self.assertEqual(flow.state("ready", self.READY, self.summary(), True, False), "reviewed")
-        pending = dict(self.READY, pending_post_deploy=["TC-9"])
-        self.assertEqual(flow.state("ready", pending, self.summary(), True, True), "published")
-        self.assertEqual(flow.state("ready", self.READY, self.summary(), True, True), "confirmed")
+    def test_waived_review_is_neither_done_nor_missing_before_publish(self) -> None:
+        for outcome in ("none", "stale", "blocked", "fail"):
+            with self.subTest(outcome=outcome):
+                ready = dict(self.READY, review={"required": False, "state": outcome})
+                info = flow.next_info("W-1", {}, "ready", ready, [step("exit", "review")], "게시한다", True)
+                self.assertEqual(info["state"], "review-waived")
+                self.assertIn("게시할 수 있다", info["state_words"])
+                self.assertEqual(info["stages"]["done"], ["spec", "implement", "verify"])
+                self.assertEqual(info["stages"]["missing"], ["publish"])
+                self.assertEqual(info["next"], "게시한다")
+
+    def test_passing_review_counts_even_when_optional(self) -> None:
+        for required in (False, True):
+            with self.subTest(required=required):
+                ready = dict(self.READY, review={"required": required, "state": "pass"})
+                info = flow.next_info("W-1", {}, "ready", ready, [], "게시한다", True)
+                self.assertEqual(info["state"], "reviewed")
+                self.assertIn("review", info["stages"]["done"])
+                self.assertEqual(info["stages"]["missing"], ["publish"])
+
+    def test_publish_and_confirm_do_not_require_a_waived_review(self) -> None:
+        for outcome in ("none", "pass"):
+            with self.subTest(outcome=outcome):
+                ready = dict(self.READY, review={"required": False, "state": outcome})
+                pending = dict(ready, pending_post_deploy=["TC-9"])
+                self.assertEqual(flow.state("ready", pending, self.summary(), True, True), "published")
+                self.assertEqual(flow.state("ready", ready, self.summary(), True, True), "confirmed")
 
     def test_not_started_is_ready_and_cancel_wins(self) -> None:
         not_done = dict(self.READY, done=False, reasons=["실행하지 않은 TC"])
@@ -169,6 +191,14 @@ class StateTest(unittest.TestCase):
 
 
 class CloseSummaryTest(unittest.TestCase):
+    def test_published_work_closes_without_counting_a_waived_review(self) -> None:
+        ready = {"done": True, "reasons": [], "review": {"required": False, "state": "none"}}
+        verdict = dict(ready, derived=flow.derived_stages("ready", ready, True, True))
+        records = [plan("spec", "implement", "verify", "review", "publish")]
+        data = flow.close_summary("W-1", records, verdict)
+        self.assertTrue(data["clean"], data["problems"])
+        self.assertEqual(data["done"], ["spec", "implement", "verify", "publish"])
+
     def test_clean_close_lists_registered_artifacts_only(self) -> None:
         records = [
             plan("verify", "report", entry="test-only"), step("exit", "verify"), step("exit", "report"),

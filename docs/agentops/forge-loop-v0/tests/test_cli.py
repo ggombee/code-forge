@@ -945,6 +945,29 @@ class OutsideProfileTest(CliTestCase):
                 self.assertTrue(os.path.isfile(found))
 
     @unittest.skipUnless(shutil.which("git"), "git이 없다")
+    def test_verify_refuses_another_worktree_at_the_same_commit_before_running_or_recording(self) -> None:
+        git(self.project, "init", "-q")
+        git(self.project, "add", "counter.py")
+        git(self.project, "commit", "-q", "-m", "buggy")
+        other = os.path.join(self.folder, "other")
+        git(self.project, "worktree", "add", "--detach", other, "HEAD")
+        repro = self.write("project/test_repro.py", "from pathlib import Path\nPath('ran').touch()\n" + REPRO_TEST)
+        done = run_cli("verify", self.spec_path, "--tests", repro, os.path.join(self.project, "test_around.py"),
+                       "--profile", self.profile, "--before", cwd=other, env=self.QUIET)
+        self.assertEqual(done.returncode, 3, done.stdout + done.stderr)
+        self.assertIn(os.path.realpath(other), done.stderr)
+        self.assertIn(os.path.realpath(self.project), done.stderr)
+        self.assertFalse(os.path.exists(os.path.join(self.project, "ran")))
+        self.assertFalse(os.path.exists(self.data_dir()))
+
+    @unittest.skipUnless(shutil.which("git"), "git이 없다")
+    def test_verify_accepts_a_project_subdirectory_in_the_callers_worktree(self) -> None:
+        git(self.folder, "init", "-q")
+        done = self.verify("--before")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(self.runs("before-fix"), {"TC-1": "fail", "TC-2": "pass"})
+
+    @unittest.skipUnless(shutil.which("git"), "git이 없다")
     def test_the_fix_is_taken_out_and_put_back_inside_the_project(self) -> None:
         def git(*args: str) -> None:
             subprocess.run(["git", "-c", "user.name=tester", "-c", "user.email=tester@example.test", *args],
@@ -1456,6 +1479,73 @@ def git(folder: str, *args: str) -> str:
     done = subprocess.run(["git", "-c", "user.name=tester", "-c", "user.email=tester@example.test", *args],
                           cwd=folder, check=True, capture_output=True, text=True)
     return done.stdout.strip()
+
+
+@unittest.skipUnless(shutil.which("git"), "git이 없다")
+class CloseActivationTest(VerifyTestCase):
+    WORK = "W-20260101-remaining"
+
+    def setUp(self) -> None:
+        super().setUp()
+        git(self.folder, "init", "-q")
+        plan = run_cli("step", self.WORK, "--event", "plan", "--entry", "test-only", "--stages", "verify",
+                       "--profile", self.profile, cwd=self.folder)
+        self.assertEqual(plan.returncode, 0, plan.stderr)
+        self.active = {"work": self.WORK, "profile": os.path.realpath(self.profile),
+                       "spec": os.path.realpath(self.spec_path)}
+        self.marker = self.write(".git/forge-loop/active.json", json.dumps(self.active))
+        self.blocks = self.write(".git/forge-loop/stop-blocks.json", '{"previous": true}')
+
+    def finish(self) -> None:
+        self.write("counter.py", FIXED)
+        done = self.verify()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
+    def test_close_clears_only_the_current_linked_worktree(self) -> None:
+        self.finish()
+        git(self.folder, "commit", "-q", "--allow-empty", "-m", "init")
+        tree = os.path.join(self.folder, "linked")
+        git(self.folder, "worktree", "add", "-q", "--detach", tree)
+        hint = os.path.join(ROOT, "bin", "forge-loop-hint")
+        on = subprocess.run([sys.executable, hint, "activate", "--profile", self.profile, "--spec", self.spec_path],
+                            cwd=tree, env=dict(os.environ, FORGE_LOOP_BIN=BIN, PI_SESSION_ID=""), capture_output=True, text=True)
+        self.assertEqual(on.returncode, 0, on.stderr)
+        state = os.path.join(git(tree, "rev-parse", "--absolute-git-dir"), "forge-loop")
+        self.assertTrue(os.path.isfile(os.path.join(state, "active.json")))
+        self.write(os.path.join(state, "stop-blocks.json"), '{"previous": true}')
+        done = run_cli("close", self.WORK, "--profile", "../profile.json", "--spec", "../spec.md", "--json",
+                       cwd=tree, env={"GIT_DIR": os.path.join(self.folder, ".git")})
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertTrue(json.loads(done.stdout)["clean"])
+        for name in ("active.json", "stop-blocks.json"):
+            self.assertFalse(os.path.exists(os.path.join(state, name)))
+        self.assertTrue(os.path.exists(self.marker))
+        self.assertTrue(os.path.exists(self.blocks))
+
+    def test_clean_close_keeps_unrelated_or_unreadable_activation(self) -> None:
+        self.finish()
+        for marker in (json.dumps(dict(self.active, work="W-other")),
+                       json.dumps(dict(self.active, profile=os.path.realpath(self.strict_profile))),
+                       json.dumps(dict(self.active, spec=os.path.realpath(READY_SPEC))), "{"):
+            with self.subTest(marker=marker):
+                self.write(self.marker, marker)
+                done = run_cli("close", self.WORK, "--profile", self.profile, "--spec", self.spec_path, cwd=self.folder)
+                self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+                with open(self.marker, encoding="utf-8") as handle:
+                    self.assertEqual(handle.read(), marker)
+                self.assertTrue(os.path.exists(self.blocks))
+
+    def test_failed_close_keeps_matching_activation_and_blocks(self) -> None:
+        args = ("close", self.WORK, "--profile", self.profile, "--spec", self.spec_path)
+        self.assertEqual(run_cli(*args, cwd=self.folder).returncode, 2)
+        self.assertTrue(os.path.exists(self.marker))
+        self.assertTrue(os.path.exists(self.blocks))
+        self.finish()
+        with open(os.path.join(self.data_dir(), "ledger.jsonl"), "a", encoding="utf-8") as handle:
+            handle.write("{\n")
+        self.assertEqual(run_cli(*args, cwd=self.folder).returncode, 2)
+        self.assertTrue(os.path.exists(self.marker))
+        self.assertTrue(os.path.exists(self.blocks))
 
 
 def tc_line(report: str, tc_id: str) -> str:

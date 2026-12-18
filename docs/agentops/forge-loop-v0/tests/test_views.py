@@ -110,7 +110,8 @@ class ViewsTestBase(unittest.TestCase):
         self.seal_calls: list = []
         self.grade_calls: list = []
 
-        def fake_lint(spec: dict, require_seal: bool = False, approval_from_grade: int = 0) -> dict:
+        def fake_lint(spec: dict, require_seal: bool = False, approval_from_grade: int = 0,
+                      local_binding: dict | None = None) -> dict:
             self.seal_calls.append(require_seal)
             self.grade_calls.append(approval_from_grade)
             return copy.deepcopy(self.lint_result)

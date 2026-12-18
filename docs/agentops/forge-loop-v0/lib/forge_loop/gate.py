@@ -9,7 +9,7 @@ import shlex
 from bisect import bisect_right
 from typing import Any, Dict, List, NamedTuple, Optional, Pattern, Tuple
 
-from .profile import DEFAULT_PROFILE
+from .profile import DEFAULT_PROFILE, approval_policy
 from .spec import lint_spec
 
 Issue = Dict[str, str]
@@ -361,12 +361,7 @@ def check(spec: Dict[str, Any], files: List[str], profile: Dict[str, Any]) -> Di
     warnings: List[Issue] = []
     allowed: List[Dict[str, str]] = []
 
-    approval = profile.get("approval")
-    require_seal = bool(approval.get("require_seal")) if isinstance(approval, dict) else False
-    from_grade = approval.get("required_from_grade") if isinstance(approval, dict) else 0
-    if isinstance(from_grade, bool) or not isinstance(from_grade, int):
-        from_grade = 0
-    status = lint_spec(spec, require_seal=require_seal, approval_from_grade=from_grade).get("status")
+    status = lint_spec(spec, **approval_policy(profile)).get("status")
     if status != "ready":
         errors.append(_issue(
             "G003", f"명세 상태가 ready가 아니다(현재: {status}). 명세를 먼저 고친다",

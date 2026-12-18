@@ -10,6 +10,7 @@ from __future__ import annotations
 import datetime
 import hashlib
 import json
+import os
 import re
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
@@ -492,6 +493,9 @@ def load_spec(path: str) -> dict:
         spec["errors"].append(_issue("S000", f"명세 파일을 읽을 수 없다: {exc}", str(path)))
     else:
         spec = parse_spec(text)
+        header = text.split("\n## ", 1)[0].splitlines()
+        if ("- 승인: 대기" in header and not any(line.startswith("- 승인 방식:") for line in header)):
+            spec["_local_draft"] = True
     spec["path"] = path
     return spec
 
@@ -561,7 +565,46 @@ def fingerprint(spec: dict) -> str:
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:12]
 
 
-def lint_spec(spec: dict, require_seal: bool = False, approval_from_grade: int = 0) -> dict:
+# 명세 승인 생략은 실행 권한이 아니다. 쉘 구문·옵션·전체 테스트 탐색은 받지 않는다.
+UNIT_COMMAND = re.compile(
+    r"(?:python3 (?:-B )?-m unittest (?:[A-Za-z_]\w*\.)*test_\w+(?:\.[A-Za-z_]\w*)*"
+    r"|node --test (?:[\w-]+/)*[\w-]+\.test\.[cm]?js)")
+RISK = re.compile(
+    r"권한|인증|계정|로그인|보안|승인|결제|금액|요금|삭제|배포|전송|마이그레이션|설정|공용|전역|"
+    r"위험|미분류|분류 전|미정|기대값|계약|데이터|외부|네트워크|비밀|저장|파일|법적|서버|"
+    r"auth|permission|security|deploy|delete|migration|payment|token|secret|config|shared|"
+    r"database|schema|api|http|push|publish|upload|send|install|password|credential|network|billing|"
+    r"송금|청구|비밀번호|암호|로그아웃|백업|서명|토큰|과금|비용|가격|결재|"
+    r"공유|배치|설치|업로드|다운로드|커밋|푸시|원격|운영|파괴|배송|주문|환불|"
+    r"commit|release|remote|unsafe|unknown|unclassified|refund|order|price|account|remove|drop|write|save", re.I)
+
+
+def _local_logic(spec: dict, binding: dict) -> bool:
+    meta = spec["meta"]
+    goal = meta["goal"]
+    if (spec["work_id"] != binding["work"] or not spec.get("path")
+            or os.path.abspath(spec["path"]) != binding["spec"]
+            or hashlib.sha256(goal.encode()).hexdigest() != binding["request"]
+            or not meta["grade_reason"].startswith("로컬 로직: ") or meta["version"] != "v1"
+            or not spec.get("_local_draft") or spec["phases"]
+            or not re.search(r"계산|합계|정렬|반올림|포맷|문자열|필터|파싱|sort|format|sum|parse|filter", goal, re.I)
+            or spec["questions"] or spec["unverified"] or len(spec["acs"]) != 1 or not spec["tcs"]):
+        return False
+    ac = spec["acs"][0]
+    if ac["original"] != goal or ac["judge"] != "machine":
+        return False
+    fields = [goal, meta["grade_reason"], meta["source"], ac["check"], ac["basis"], *spec["scenarios"]]
+    for tc in spec["tcs"]:
+        if (tc["kind"] != "unit" or tc["domain"] != "logic" or tc["row"] != "new"
+                or tc["when"] != ["impl"] or not UNIT_COMMAND.fullmatch(tc["run"])):
+            return False
+        fields.extend((tc["text"], tc["type"], tc["run"]))
+    return (spec["constraints"] == ["바꾸면 안 되는 것: 기존 승인 범위", "사람 승인이 필요한 동작: 기존 권한을 넘는 작업"]
+            and not RISK.search(" ".join(fields)))
+
+
+def lint_spec(spec: dict, require_seal: bool = False, approval_from_grade: int = 0,
+              local_binding: Optional[dict] = None) -> dict:
     """S001~S017을 적용한다.
 
     상태: 오류가 있으면 `invalid` → 막는 질문 미답이면 `blocked` → 승인이 없거나 봉인이 안 맞으면 `draft` → `ready`.
@@ -684,6 +727,9 @@ def lint_spec(spec: dict, require_seal: bool = False, approval_from_grade: int =
 
     grade_known = isinstance(grade, int) and not isinstance(grade, bool)
     approval_needed = expect_changed or not grade_known or grade >= approval_from_grade
+    if (local_binding and not errors and not approved and not expect_changed and grade == approval_from_grade == 2
+            and require_seal and _local_logic(spec, local_binding)):
+        approval_needed = False
 
     if not approved and approval_needed:
         _push(warnings, _issue("S007", "승인이 없다(승인 칸이 비었거나, 대기이거나, 이름이 없다)", "meta"))

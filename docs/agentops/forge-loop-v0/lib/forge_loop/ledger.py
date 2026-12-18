@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime
 import fcntl
+import hashlib
 import json
 import math
 import os
@@ -227,6 +228,35 @@ def _now() -> str:
     return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def _failure_key(record: dict) -> Optional[str]:
+    if (record.get("kind") != "run" or record.get("phase") == "before-fix"
+            or record.get("outcome") not in ("error", "fail")):
+        return None
+    keys = ("spec", "seal", "phase", "tc", "outcome", "codes", "exit_code", "cmd")
+    values = json.dumps([record.get(key) for key in keys], sort_keys=True)
+    return hashlib.sha256(values.encode()).hexdigest()
+
+
+def _repeat_candidate(run: dict, records: List[dict]) -> Optional[dict]:
+    key = _failure_key(run)
+    if not key:
+        return None
+    previous = None
+    for item in reversed(records):
+        if item.get("work") != run["work"]:
+            continue
+        if item.get("kind") == "friction" and item.get("candidate") == key:
+            return None
+        if not previous and item.get("id") and _failure_key(item) == key:
+            previous = item["id"]
+    if previous:
+        return {"id": _next_id("friction", records), "at": run["at"], "kind": "friction",
+                "work": run["work"], "where": "verify/" + run["phase"], "candidate": key,
+                "note": f"개선 후보: {run['outcome']} 반복 ({previous}, {run['id']})",
+                "from": [previous, run["id"]]}
+    return None
+
+
 def append(ledger_path: str, record: dict) -> dict:
     """검증하고, `id`·`at`이 없으면 채워서 덧붙이고, 저장된 dict를 돌려준다. 잘못되면 `ValueError`.
 
@@ -245,6 +275,12 @@ def append(ledger_path: str, record: dict) -> dict:
         # 번호는 규칙에 안 맞는 줄의 것도 센다. 읽을 때 건너뛰는 줄이라도 그 번호를 다시 쓰면 가리키는 곳이 둘이 된다.
         records, _ = _parse_lines(existing, strict=False)
 
+        if record["kind"] == "friction" and record.get("candidate"):
+            for other in records:
+                if (other.get("kind") == "friction" and other.get("work") == record.get("work")
+                        and other.get("candidate") == record["candidate"]):
+                    return other
+
         given_id: Optional[str] = record.get("id")
         same_id = [other for other in records if other.get("id") == given_id]
         if given_id is None:
@@ -258,6 +294,10 @@ def append(ledger_path: str, record: dict) -> dict:
         stored.update((key, value) for key, value in record.items() if key not in stored)
 
         line = json.dumps(stored, ensure_ascii=False, allow_nan=False) + "\n"
+        # 반복 실패와 후보를 한 잠금·한 쓰기로 남긴다. 정상 실행은 추가 기록이 없다.
+        candidate = _repeat_candidate(stored, records)
+        if candidate:
+            line += json.dumps(candidate, ensure_ascii=False, allow_nan=False) + "\n"
         # 앞 줄이 줄바꿈 없이 끝났으면(손으로 고쳤거나 쓰다 끊김) 그 줄에 이어 붙지 않게 한다.
         if existing and not existing.endswith(b"\n"):
             line = "\n" + line

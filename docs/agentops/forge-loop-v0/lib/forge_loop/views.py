@@ -5,7 +5,7 @@ import json
 from typing import Any, Optional, Sequence
 
 from forge_loop import spec as spec_module
-from forge_loop import stats
+from forge_loop import flow, stats
 
 _OUTCOME_LABELS = {
     "pass": "통과",
@@ -110,7 +110,8 @@ class _Digest:
 
     def __init__(self, spec: dict, records: list[dict], broken: int = 0, require_seal: bool = False,
                  changed_tests: Sequence[str] = (), approval_from_grade: int = 0,
-                 review_from_grade: Optional[int] = None, bad_evidence: Sequence[str] = ()) -> None:
+                 review_from_grade: Optional[int] = None, bad_evidence: Sequence[str] = (),
+                 local_binding: Optional[dict] = None) -> None:
         self.broken = broken
         self.spec = spec
         self.work = _text(spec.get("work_id")) or "(작업 번호 없음)"
@@ -119,11 +120,11 @@ class _Digest:
         # 프로필이 어느 등급부터 따로 평가를 요구하는지. `None`이면 어느 등급에도 요구하지 않는다.
         self.review_from_grade = review_from_grade
         self.lint: dict = spec_module.lint_spec(
-            spec, require_seal=require_seal, approval_from_grade=approval_from_grade)
+            spec, require_seal=require_seal, approval_from_grade=approval_from_grade, local_binding=local_binding)
         self.ready: dict = stats.readiness(
             spec, records, require_seal=require_seal, changed_tests=changed_tests,
             approval_from_grade=approval_from_grade, review_from_grade=review_from_grade,
-            bad_evidence=bad_evidence)
+            bad_evidence=bad_evidence, local_binding=local_binding)
         # 평가 상태를 정한 기록. 누가 평가했고 무엇을 남겼는지는 여기서 읽는다.
         self.review: dict = stats.deciding_review(spec, records) or {}
         # 기준이 바뀌어도 이 작업에서 고칠 것으로 끝난 평가는 모두 센다. 상한에 이르렀는지는 기준과 상관없다.
@@ -412,16 +413,16 @@ def _next_step(digest: _Digest) -> str:
     if digest.ready["reasons"]:
         return f"끝내지 못하는 이유부터 푼다: {digest.ready['reasons'][0]}"
     remaining = digest.human_item_count()
-    if remaining:
-        return f"사람이 볼 것 {remaining}건(확인하지 못한 것 포함)을 검토 묶음으로 넘겨 확인을 받는다"
-    return "남은 것이 없다. 끝 보고를 보인다"
+    note = f"사람이 볼 것 {remaining}건을 보고에 남긴다. " if remaining else ""
+    return note + "게시 권한이 있으면 게시하고, 게시하지 않으면 publish 생략 사유를 기록한다"
 
 
 def checkpoint(spec: dict, records: list[dict], broken: int = 0, require_seal: bool = False,
                changed_tests: Sequence[str] = (), approval_from_grade: int = 0,
-               review_from_grade: Optional[int] = None, bad_evidence: Sequence[str] = ()) -> str:
+               review_from_grade: Optional[int] = None, bad_evidence: Sequence[str] = (),
+               local_binding: Optional[dict] = None) -> str:
     d = _Digest(spec, records, broken, require_seal, changed_tests, approval_from_grade, review_from_grade,
-                bad_evidence)
+                bad_evidence, local_binding)
     errors = d.lint.get("errors") or []
     warnings = d.lint.get("warnings") or []
     lines = d.head("인계 체크포인트") + [
@@ -448,7 +449,8 @@ def checkpoint(spec: dict, records: list[dict], broken: int = 0, require_seal: b
     lines += [_question_line(q) for q in d.open_questions] or [_NONE_LINE]
     lines += ["", "### 확인하지 못한 것"]
     lines += [f"- {item}" for item in d.unverified] or [_NONE_LINE]
-    lines += ["", "### 다음 한 단계", f"- {_next_step(d)}"]
+    info = flow.next_info(d.work, d.meta, d.state, d.ready, records, _next_step(d), bool(d.result_runs))
+    lines += ["", "### 다음 한 단계", f"- {info['next']}"]
     return "\n".join(lines) + "\n"
 
 
@@ -480,9 +482,10 @@ def _ac_table(d: _Digest) -> list[str]:
 
 def review_packet(spec: dict, records: list[dict], broken: int = 0, require_seal: bool = False,
                   changed_tests: Sequence[str] = (), approval_from_grade: int = 0,
-                  review_from_grade: Optional[int] = None, bad_evidence: Sequence[str] = ()) -> str:
+                  review_from_grade: Optional[int] = None, bad_evidence: Sequence[str] = (),
+                  local_binding: Optional[dict] = None) -> str:
     d = _Digest(spec, records, broken, require_seal, changed_tests, approval_from_grade, review_from_grade,
-                bad_evidence)
+                bad_evidence, local_binding)
     lines = d.head("검토 묶음") + [f"- 명세: {d.spec_line()}", f"- 목표: {_text(d.meta.get('goal')) or '(없음)'}"]
     lines += _readiness_lines(d)
 
@@ -548,9 +551,10 @@ def review_packet(spec: dict, records: list[dict], broken: int = 0, require_seal
 
 def summary(spec: dict, records: list[dict], broken: int = 0, require_seal: bool = False,
             changed_tests: Sequence[str] = (), approval_from_grade: int = 0,
-            review_from_grade: Optional[int] = None, bad_evidence: Sequence[str] = ()) -> str:
+            review_from_grade: Optional[int] = None, bad_evidence: Sequence[str] = (),
+            local_binding: Optional[dict] = None) -> str:
     d = _Digest(spec, records, broken, require_seal, changed_tests, approval_from_grade, review_from_grade,
-                bad_evidence)
+                bad_evidence, local_binding)
     result = f"- 결과: TC 통과 {d.count('pass')}/{len(d.status)}"
     extra = [f"{_label(key)} {d.count(key)}" for key in sorted(set(d.status.values())) if key != "pass"]
     if extra:
@@ -751,13 +755,13 @@ def _verdict(reasons: list[str]) -> str:
 def report(spec: dict, records: list[dict], broken: int = 0, require_seal: bool = False,
            changed_tests: Sequence[str] = (), approval_from_grade: int = 0,
            changed_files: Optional[Sequence[str]] = None, review_from_grade: Optional[int] = None,
-           bad_evidence: Sequence[str] = (), until: bool = False) -> str:
+           bad_evidence: Sequence[str] = (), until: bool = False, local_binding: Optional[dict] = None) -> str:
     """끝 보고 한 장. 도구를 모르는 사람이 읽으므로 도구 안의 낱말을 쓰지 않는다.
 
     `until`이 참이면 `changed_files`가 두 시점 사이에 바뀐 파일만이다(작업 폴더의 것이 섞이지 않았다).
     """
     d = _Digest(spec, records, broken, require_seal, changed_tests, approval_from_grade, review_from_grade,
-                bad_evidence)
+                bad_evidence, local_binding)
     reasons = _plain_reasons(d)
     verdict = _verdict(reasons)
     lines = d.head("끝 보고") + [
@@ -806,7 +810,8 @@ def report(spec: dict, records: list[dict], broken: int = 0, require_seal: bool 
 
 def overview_data(specs: Sequence[dict], records: list[dict], broken: int = 0, require_seal: bool = False,
                   changed_tests: Sequence[Sequence[str]] = (), approval_from_grade: int = 0,
-                  review_from_grade: Optional[int] = None, bad_evidence: Sequence[str] = ()) -> dict:
+                  review_from_grade: Optional[int] = None, bad_evidence: Sequence[str] = (),
+                  local_binding: Optional[dict] = None) -> dict:
     """여러 건의 끝 판정을 한데 모은다. 건마다의 판정·이유·물음은 그 명세의 끝 보고와 같은 계산에서 나온다.
 
     `changed_tests`는 명세와 같은 순서의 목록이다(건마다 실행 전 검사 뒤에 바뀐 테스트 파일).
@@ -816,7 +821,7 @@ def overview_data(specs: Sequence[dict], records: list[dict], broken: int = 0, r
     for index, spec in enumerate(specs):
         changed = changed_tests[index] if index < len(changed_tests) else ()
         d = _Digest(spec, records, broken, require_seal, changed, approval_from_grade, review_from_grade,
-                    bad_evidence)
+                    bad_evidence, local_binding)
         reasons = _plain_reasons(d)
         works.append({
             "work": d.work, "goal": _text(d.meta.get("goal")), "done": not reasons, "reasons": reasons,
@@ -837,17 +842,20 @@ def overview_text(data: dict) -> str:
 
 def overview(specs: Sequence[dict], records: list[dict], broken: int = 0, require_seal: bool = False,
              changed_tests: Sequence[Sequence[str]] = (), approval_from_grade: int = 0,
-             review_from_grade: Optional[int] = None, bad_evidence: Sequence[str] = ()) -> str:
+             review_from_grade: Optional[int] = None, bad_evidence: Sequence[str] = (),
+             local_binding: Optional[dict] = None) -> str:
     """여러 건 요약 한 장. 끝 보고와 같이 도구 안의 낱말을 쓰지 않는다."""
     return overview_text(overview_data(
-        specs, records, broken, require_seal, changed_tests, approval_from_grade, review_from_grade, bad_evidence))
+        specs, records, broken, require_seal, changed_tests, approval_from_grade, review_from_grade, bad_evidence,
+        local_binding))
 
 
 def flow_inputs(spec: dict, records: list[dict], broken: int = 0, require_seal: bool = False,
                 changed_tests: Sequence[str] = (), approval_from_grade: int = 0,
-                review_from_grade: Optional[int] = None, bad_evidence: Sequence[str] = ()) -> dict:
+                review_from_grade: Optional[int] = None, bad_evidence: Sequence[str] = (),
+                local_binding: Optional[dict] = None) -> dict:
     """`forge-loop next`가 쓰는 재료. 체크포인트의 「다음 한 단계」와 같은 계산을 쓴다."""
     d = _Digest(spec, records, broken, require_seal, changed_tests, approval_from_grade, review_from_grade,
-                bad_evidence)
+                bad_evidence, local_binding)
     return {"work": d.work, "meta": d.meta, "spec_status": d.state, "ready": d.ready,
             "next_step": _next_step(d), "has_runs": bool(d.result_runs)}
