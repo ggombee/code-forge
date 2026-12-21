@@ -435,6 +435,12 @@ class GateFilesTest(unittest.TestCase):
 
 
 class ReadinessTest(unittest.TestCase):
+    def test_partial_stays_open_after_individual_rerun(self) -> None:
+        records = [GATE_PASS, dict(TOOL_PASS, via="partial"), dict(TOOL_PASS, id="R-3")]
+        self.assertFalse(stats.readiness(full_spec(), records)["done"])
+        records.append(dict(TOOL_PASS, id="R-4", via="after"))
+        self.assertTrue(stats.readiness(full_spec(), records)["done"])
+
     def test_done_when_everything_is_on_record(self) -> None:
         self.assertEqual(stats.readiness(full_spec(), [GATE_PASS, TOOL_PASS]), {
             "done": True, "spec_status": "ready", "gate": "pass", "tc": {"pass": 1, "total": 1},

@@ -183,6 +183,9 @@ def _cmd_spec_lint(args: argparse.Namespace) -> int:
         _dump(result)
     else:
         _out(f"{loaded.get('work_id') or args.spec}: {_STATUS_TEXT.get(result['status'], result['status'])} ({result['status']})")
+        if result['status'] == 'draft' and os.environ.get('PI_SESSION_ID'):
+            _out('에이전트: 명세 검사만으로 중단하지 않는다. 대상에서 forge-loop-hint activate 후 prepare, '
+                 '독립 작업은 prepare --independent PROFILE SPEC 쌍으로 재판정한다. 터미널 승인을 요청하지 않는다.')
         _print_issues(result)
     return _STATUS_EXIT.get(result["status"], EXIT_FAIL)
 
@@ -484,7 +487,7 @@ def _cmd_verify(args: argparse.Namespace) -> int:
         loaded, tests, context.profile, context.ledger_file, context.base_dir,
         before=args.before, base_ref=args.base, max_mutants=args.max, timeout=args.timeout,
         keep_paths=[path for path in (args.spec, args.profile) if path],
-        change=args.change, lessons=args.lessons,
+        change=args.change, lessons=args.lessons, selected=args.tc,
     )
     if args.json:
         _dump(result)
@@ -919,6 +922,9 @@ def _cmd_next(args: argparse.Namespace) -> int:
                                bad_evidence=_bad_evidence(context, loaded, records), **context.rules)
     info = flow.next_info(inputs["work"], inputs["meta"], inputs["spec_status"], inputs["ready"], records,
                           inputs["next_step"], inputs["has_runs"])
+    binding = context.policy.get("local_binding", {})
+    if binding.get("delegated") and binding["spec"] == os.path.abspath(args.spec) and inputs["spec_status"] == "ready":
+        info["authorization"] = binding["delegated"]
     if args.json:
         _dump(info)
     else:
@@ -1069,13 +1075,14 @@ def _build_parser() -> _Parser:
 
     verify_parser = commands.add_parser(
         "verify", help="명세에 적힌 명령으로 검증을 끝까지 돌리고 끝 보고를 낸다", usage=(
-            "forge-loop verify <명세> --tests <파일...> [--profile <파일>] [--before | --base <ref>] "
+            "forge-loop verify <명세> --tests <파일...> [--profile <파일>] [--before | --base <ref> | --tc <TC...>] "
             "[--change <변경 종류 이름>] [--lessons <L...>] [--max N] [--timeout N] [--json]"
         ))
     verify_parser.add_argument("spec")
     verify_parser.add_argument("--tests", nargs="+", required=True, metavar="파일")
     verify_parser.add_argument("--profile")
     moment = verify_parser.add_mutually_exclusive_group()
+    moment.add_argument("--tc", nargs="+", metavar="TC", help="허용된 TC만 부분 실행한다. 전체 검증 전에는 마감할 수 없다")
     moment.add_argument("--before", action="store_true", help="고치기 전에 부른다: 새 TC가 실패하는지 기록한다")
     moment.add_argument("--base", metavar="ref", help="고친 뒤에 부른다: 이 시점의 코드로 잠시 되돌려 실패를 확인한다")
     verify_parser.add_argument("--change", metavar="변경종류", help="교훈 통계용: 이 변경의 종류 이름")

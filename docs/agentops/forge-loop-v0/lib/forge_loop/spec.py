@@ -494,7 +494,8 @@ def load_spec(path: str) -> dict:
     else:
         spec = parse_spec(text)
         header = text.split("\n## ", 1)[0].splitlines()
-        if ("- 승인: 대기" in header and not any(line.startswith("- 승인 방식:") for line in header)):
+        if (any(line.rstrip() in ("- 승인:", "- 승인: 대기") for line in header)
+                and not any(line.startswith("- 승인 방식:") for line in header)):
             spec["_local_draft"] = True
     spec["path"] = path
     return spec
@@ -576,6 +577,7 @@ RISK = re.compile(
     r"database|schema|api|http|push|publish|upload|send|install|password|credential|network|billing|"
     r"송금|청구|비밀번호|암호|로그아웃|백업|서명|토큰|과금|비용|가격|결재|"
     r"공유|배치|설치|업로드|다운로드|커밋|푸시|원격|운영|파괴|배송|주문|환불|"
+    r"완화|우회|무시|비활성|생략|제외|건너뛰|끄기|skip|disable|bypass|noop|weaken|ignore|sudo|grant|chmod|privilege|"
     r"commit|release|remote|unsafe|unknown|unclassified|refund|order|price|account|remove|drop|write|save", re.I)
 
 
@@ -728,8 +730,15 @@ def lint_spec(spec: dict, require_seal: bool = False, approval_from_grade: int =
     grade_known = isinstance(grade, int) and not isinstance(grade, bool)
     approval_needed = expect_changed or not grade_known or grade >= approval_from_grade
     if (local_binding and not errors and not approved and not expect_changed and grade == approval_from_grade == 2
-            and require_seal and _local_logic(spec, local_binding)):
-        approval_needed = False
+            and require_seal):
+        delegation = local_binding.get('delegated')
+        if delegation:
+            approval_needed = not (spec.get('_local_draft') and spec.get('path')
+                                   and os.path.abspath(spec['path']) == local_binding['spec']
+                                   and spec['work_id'] == local_binding['work']
+                                   and fingerprint(spec) == delegation['seal'])
+        elif _local_logic(spec, local_binding):
+            approval_needed = False
 
     if not approved and approval_needed:
         _push(warnings, _issue("S007", "승인이 없다(승인 칸이 비었거나, 대기이거나, 이름이 없다)", "meta"))

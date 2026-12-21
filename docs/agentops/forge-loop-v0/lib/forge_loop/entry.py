@@ -142,7 +142,8 @@ def register(cwd, state_dir, key):
 
 ## 확인하지 못한 것
 ''', encoding='utf-8')
-        active = {'profile': str(profile), 'spec': str(spec), 'work': work, 'request': key}
+        active = {'profile': str(profile), 'spec': str(spec), 'work': work, 'request': key,
+                  'intake': hashlib.sha256(spec.read_bytes() + profile.read_bytes()).hexdigest()}
         with tempfile.NamedTemporaryFile(mode='w', dir=directory, delete=False) as marker:
             json.dump(active, marker)
         os.replace(marker.name, folder / 'active.json')

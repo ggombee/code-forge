@@ -662,6 +662,7 @@ class VerifyTest(VerifyTestCase):
         before = len(self.ledger_lines())
         waiting = self.verify()
         self.assertEqual(waiting.returncode, 2)
+        self.assertEqual(self.verify("--tc", "TC-1").returncode, 2)
         self.assertEqual(len(self.ledger_lines()), before, "승인 전에는 아무것도 돌리지 않는다")
 
     def test_criteria_changed_on_the_way_show_up_in_the_report(self) -> None:
@@ -678,6 +679,41 @@ class VerifyTest(VerifyTestCase):
         self.assertEqual(self.verify().returncode, 0)
         commands = {line["cmd"] for line in self.ledger_lines() if line.get("phase") == "after-fix"}
         self.assertEqual(commands, {f"{sys.executable} -m unittest test_repro", f"{sys.executable} -m unittest test_around"})
+
+    def test_partial_keeps_unrelated_missing_coverage_open_and_runs_no_other_command(self) -> None:
+        self.write("counter.py", FIXED)
+        self.write("test_around.py", "raise RuntimeError('not authorized')")
+        self.use_full_suite()
+        part = self.verify("--tc", "TC-1", "--json")
+        self.assertEqual(part.returncode, 2, part.stderr)
+        report = json.loads(part.stdout)
+        self.assertEqual(report["gate"]["missing"], ["TC-2"])
+        self.assertFalse(report["ready"]["done"])
+        self.assertEqual(self.runs("after-fix"), {"TC-1": "pass"})
+        self.assertNotIn("full", report)
+        self.assertNotIn("recheck", report)
+        self.assertEqual(self.verify("--tc", "TC-2").returncode, 1)
+        self.assertEqual(self.verify("--tc", "TC-404").returncode, 1)
+        self.assertEqual(self.verify().returncode, 1)
+        self.assertEqual([(r["tc"], r["via"]) for r in self.run_lines() if r["kind"] == "run"],
+                         [("TC-1", "partial")])
+
+    def test_partial_cannot_replace_a_failed_full_run_or_bypass_forbidden_patterns(self) -> None:
+        self.write("counter.py", FIXED)
+        self.use_full_suite()
+        self.write("test_more.py", "raise RuntimeError('unrelated regression')")
+        self.assertEqual(self.verify().returncode, 1)
+        part = self.verify("--tc", "TC-1", "TC-2", "--json")
+        self.assertEqual(part.returncode, 2)
+        self.assertIn("부분 실행", " ".join(json.loads(part.stdout)["ready"]["reasons"]))
+        self.write("test_more.py", AROUND_TEST)
+        self.assertEqual(self.verify().returncode, 0)
+        self.write("test_around.py", AROUND_TEST + "\nimport unittest\n@unittest.skip('disabled')\nclass Disabled: pass\n")
+        denied = self.verify("--tc", "TC-1", "--json")
+        self.assertEqual(denied.returncode, 1)
+        stopped = json.loads(denied.stdout)
+        self.assertIn("G010", [issue["code"] for issue in stopped["gate"]["errors"]])
+        self.assertEqual(stopped["runs"], [])
 
     def test_marker_check_stops_it_before_anything_runs(self) -> None:
         self.write("test_repro.py", REPRO_TEST.replace("# tc: TC-1", "# 표식 없음"))
@@ -836,6 +872,10 @@ class DirectCheckTest(VerifyTestCase):
     def check(self, *args: str) -> subprocess.CompletedProcess:
         return run_cli("check", self.spec_path, "--profile", self.profile, *args, cwd=self.folder)
 
+    def test_partial_rejects_mixed_human_selection_before_execution(self) -> None:
+        self.assertEqual(self.verify("--tc", "TC-1", "TC-3").returncode, 1)
+        self.assertEqual(self.ledger_lines(), [])
+
     def test_it_is_not_the_end_until_someone_actually_looked(self) -> None:
         waiting = self.verify()
         self.assertEqual(waiting.returncode, 2, "직접 확인이 남았으면 끝이 아니다")
@@ -848,6 +888,9 @@ class DirectCheckTest(VerifyTestCase):
         self.assertEqual((record["by"], record["outcome"]), ("agent", "pass"))
         self.assertTrue(os.path.isfile(os.path.join(self.folder, record["evidence"][0])))
 
+        partial = self.verify("--tc", "TC-1", "--json")
+        self.assertEqual(partial.returncode, 2)
+        self.assertIn("부분 실행", " ".join(json.loads(partial.stdout)["ready"]["reasons"]))
         done = self.verify()
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         section = done.stdout.split("직접 확인한 것", 1)[1].split("###", 1)[0]
@@ -855,7 +898,9 @@ class DirectCheckTest(VerifyTestCase):
         self.assertIn("지운 직후 2에서 1로 바뀜", section)
         checkpoint = run_cli("view", "checkpoint", self.spec_path, "--profile", self.profile, cwd=self.folder).stdout
         self.assertIn("판정: 끝났다", checkpoint, "에이전트가 증거와 함께 확인한 것을 사람이 볼 것으로 다시 세지 않는다")
-        self.assertIn("남은 것이 없다. 끝 보고를 보인다", checkpoint)
+        action = json.loads(run_cli("next", self.spec_path, "--profile", self.profile, "--json", cwd=self.folder).stdout)
+        self.assertEqual(action["stages"]["missing"], ["publish"])
+        self.assertIn(action["next"], checkpoint)
 
     def test_could_not_look_is_said_so_and_keeps_it_open(self) -> None:
         self.assertEqual(self.check("--tc", "TC-3", "--result", "blocked", "--note", "브라우저를 띄우지 못함").returncode, 0)

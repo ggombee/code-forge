@@ -420,6 +420,7 @@ forge-loop doctor [--profile <파일>]
 ```
 forge-loop spec lint <명세> [--profile <파일>] [--json]
 forge-loop spec seal <명세>                       # 봉인값 한 줄 출력. 사람이 승인 칸에 적는다
+forge-loop verify <명세> --tests <파일...> --tc <TC...> [--profile <파일>] [--json]  # 부분 진단. 전체 검증을 대신하지 않는다
 forge-loop run <명세> --tc <TC...> --phase <phase> [--profile <파일>] [--change <글>] [--lessons <L...>] [--env <글>] [--timeout N] -- <명령...>
 forge-loop stats ready --spec <명세> [--profile <파일>] [--json]
 ```
@@ -801,7 +802,8 @@ forge-loop view <checkpoint|review|summary|report> <명세> [--profile <파일>]
 
 명령.
 
-- `forge-loop-hint prepare [--session-id <ID>]`: OMP에서 명세를 작성한 직후 대상 워크트리의 판정을 읽는다. 필요한 경우에만 사용자에게 보여 줄 승인 코드를 준비한다. 세션별 작업 선택과 승인 생략 조건은 `HOSTS.md`를 따른다.
+- `forge-loop-hint prepare [--session-id <ID>] [--parent <작업 번호> | --independent <프로필> <명세> …]`: 독립 작업은 `--independent`를 건마다 반복한다. JSON의 `items`는 건별 판정, `selected`는 연결한 작업 번호 또는 `null`이다. `review`가 있으면 해당 ID들의 조건과 검사를 모두 보여 준 뒤 `decision`으로 확인한다. `selected`만으로 실행하지 않는다. 응답 후 나머지를 재판정한다. 세션 복구와 위임 조건은 `HOSTS.md`를 따른다.
+- OMP에서 자율 진행을 위임받은 작업은 `forge-loop-hint prepare --autopilot`으로 같은 옵션을 쓴다. JSON `autopilot`이 참이면 `forge-loop-hint advance`가 검증 기록과 범위를 대조해 `continue`, `held`와 다음 `work`·`cwd`·`guide` 또는 중단 `reason`을 반환한다. `advance --pause`는 작업이나 원장을 지우지 않고 재개만 중단한다.
 - `forge-loop link <작업> --role <역할> --path <경로>`: 브랜치가 아니면 절대 경로로 적는다.
 - `forge-loop step <작업> --event <사건> [--stage] [--note] [--skill] [--spec] [--entry] [--stages] [--screen]`: `plan`은 진입 방식의 기대 단계를 적는다(`flow.expected_stages`). `impl`은 명세·구현·검증·평가·게시, `test-only`는 검증·보고, `retro`는 증거·회고, `handoff`는 인계·재개 확인, `spec-revise`는 `--stages`로 영향받는 단계만. 화면 변경(`--screen`)이면 검증 앞에 화면 비교가 들어간다. 계획 기록이 없고 명세를 알면 `impl`을 기대한다. 마감(대조·요약·정리)은 단계가 아니다.
 - 다른 기록에서 읽히는 단계는 손으로 적지 않는다(`flow.derived_stages`). 명세 검사가 `ready`면 `spec`, 실행 기록이 있으면 `implement`, 끝 판정에 남은 이유가 따로 평가뿐이거나 없으면 `verify`, 게시 기록이 있으면 `publish`다. `review`는 끝 판정이 나고 현재 기준의 평가가 통과(`pass`)했을 때만 끝낸 단계로 센다. `step exit`로 평가 통과를 대신할 수 없다. 평가가 필수가 아니고 통과 기록도 없으면 `next`와 `close`에서 `review`를 기대 단계와 끝낸 단계 모두에서 뺀다. 손으로 남기는 것은 기본과 다른 계획, 건너뜀, 이탈·복귀, 대기·재개, 중단, 그리고 읽히지 않는 단계(`screen-compare`, `report` 등)의 종료다.

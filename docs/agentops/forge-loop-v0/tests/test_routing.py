@@ -37,6 +37,10 @@ class RoutingCase(unittest.TestCase):
         state = json.loads(receipt.read_text()) if receipt.exists() else {}
         return self.base / repo / '.git/forge-loop/sessions' / name / state.get('request', 'none') / 'active.json'
 
+    def decision(self, offer):
+        self.assertNotIn('승인 이름', offer)
+        return '승인 #' + offer.split('승인 #')[1][:12]
+
     def development(self, mode='', domain='logic'):
         self.call('omp', 'prompt', prompt='front/src 계산 기능 추가해줘')
         path = Path(json.loads(self.marker('front').read_text())['spec'])
@@ -75,13 +79,12 @@ class RoutingTest(RoutingCase):
                 return json.loads(self.call('omp', 'prompt', prompt='명세 보여줘'))['text']
             offer = show()
             self.assertNotIn('응 진행해', offer)
-            signed = '승인 꼼 #' + offer.split('승인 이름 #')[1][:12]
+            signed = self.decision(offer)
             self.call('omp', 'prompt', prompt='진행해줘')
             show()
-            self.call('omp', 'prompt', prompt='승인 꼼 #000000000000')
+            self.call('omp', 'prompt', prompt=signed)
             self.assertEqual(path.read_text(), original)
-            show()
-            self.assertIn(': ready', json.loads(self.call('omp', 'prompt', prompt=signed))['text'])
+            self.assertIn(': ready', json.loads(self.call('omp', 'prompt', prompt=self.decision(show())))['text'])
             path.write_text(original)
 
     def test_chat_approval_is_bound_to_session_content_and_local_ui(self):
@@ -97,8 +100,7 @@ class RoutingTest(RoutingCase):
             '| TC-1 | AC-1 | 화면 확인 | 사람 판정 | 사람 확인 | 브라우저 | 구현 | 새로 만듦 | ui |', 1)
         path.write_text(text)
         offer = json.loads(self.call('omp', 'prompt', prompt='명세 보여줘'))['text']
-        self.assertIn('승인 이름 #', offer)
-        signed = '승인 테스터 #' + offer.split('승인 이름 #')[1][:12]
+        signed = self.decision(offer)
         self.call('omp', 'prompt', session='other', prompt=signed)
         self.call('omp', 'prompt', prompt='> ' + signed)
         self.assertEqual(path.read_text(), text)
@@ -107,22 +109,23 @@ class RoutingTest(RoutingCase):
         self.assertIn('- 승인: 대기', path.read_text())
         path.write_text(text.replace('| ui |', '| logic |'))
         refused = self.call('omp', 'prompt', prompt='명세 보여줘')
-        self.assertNotIn('승인 이름 #', refused)
+        self.assertNotIn('승인 #', refused)
         self.call('omp', 'prompt', prompt=signed)
         self.assertIn('- 승인: 대기', path.read_text())
         path.write_text(text)
-        self.call('omp', 'prompt', prompt='명세 보여줘')
+        signed = self.decision(json.loads(self.call('omp', 'prompt', prompt='명세 보여줘'))['text'])
         accepted = json.loads(self.call('omp', 'prompt', prompt=signed))['text']
         self.assertIn(': ready', accepted)
         self.assertIn('사용자 채팅 승인 기록 완료', accepted)
         saved = path.read_text()
-        self.assertIn('- 승인: 테스터 ', saved)
+        self.assertIn('- 승인: OMP 사용자 ', saved)
         receipts = self.base / '.local/state/forge-loop-hooks'
         records = [json.loads(file.read_text()).get('approval_record') for file in receipts.glob('omp-*.json')]
         approval, = [record for record in records if record]
         self.assertEqual(approval['source'], 'omp-user-prompt')
         self.assertEqual(approval['work'], active['work'])
-        self.assertEqual(approval['seal'], signed.split('#')[1])
+        self.assertEqual(approval['nonce'], signed.split('#')[1])
+        self.assertIn('#' + approval['seal'], saved)
         self.call('omp', 'prompt', prompt=signed)
         self.assertEqual(path.read_text(), saved)
 

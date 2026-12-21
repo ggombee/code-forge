@@ -19,7 +19,7 @@ class WrongTarget(ValueError):
     """활성 작업이 아니므로 훅도 이 작업을 안내하면 안 된다."""
 
 
-def active_for(state_dir: str | None) -> dict:
+def active_for(state_dir: str | None, *, unrelated_to: dict | None = None) -> dict:
     if not state_dir:
         return {}
     path = os.path.join(state_dir, "active.json")
@@ -33,10 +33,23 @@ def active_for(state_dir: str | None) -> dict:
     work = active.get("work")
     if not isinstance(work, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", work):
         raise WrongTarget("활성 작업 번호를 확인할 수 없다")
+    missing = None
     for key in ("profile", "spec"):
         path = active.get(key)
-        if not isinstance(path, str) or path != os.path.realpath(path) or not os.path.isfile(path):
+        if not isinstance(path, str) or path != os.path.realpath(path):
             raise WrongTarget(f"활성 {key} 실제 경로를 확인할 수 없다")
+        try:
+            if not stat.S_ISREG(os.lstat(path).st_mode):
+                raise WrongTarget(f"활성 {key} 실제 경로를 확인할 수 없다")
+        except FileNotFoundError:
+            missing = key
+    if missing:
+        # Only an explicit, disjoint session pin can coexist with a lost legacy target.
+        if (unrelated_to and set(active) == {"work", "profile", "spec"}
+                and active["work"] != unrelated_to["work"]
+                and {active["profile"], active["spec"]}.isdisjoint((unrelated_to["profile"], unrelated_to["spec"]))):
+            return {}
+        raise WrongTarget(f"활성 {missing} 실제 경로를 확인할 수 없다")
     return active
 
 
@@ -124,7 +137,32 @@ def _sync(path: Path, rendered: str, read_only: bool) -> bool:
     return True
 
 
-def refresh(state_dir: str, active: dict, *, read_only: bool = False) -> dict:
+def _feedback(loaded, records, ready):
+    """Use actual verification outcomes, not prose in 'next' or old-version failures."""
+    from . import stats, verify
+
+    runs, _ = stats.partition_runs(loaded, records)
+    gate = next((r for r in reversed(runs) if r.get("phase") == "gate"), {})
+    latest = stats.latest_results(loaded, records)
+    automated = [t["id"] for t in loaded.get("tcs", []) if t.get("id") and verify._runnable(t)]
+    failures = {latest[k]["id"] for k in automated
+                if latest.get(k, {}).get("outcome") in ("fail", "error") and latest[k].get("id")}
+    if gate.get("outcome") in ("fail", "error") and gate.get("id"):
+        failures.add(gate["id"])
+    repeated = any(r.get("kind") == "friction" and r.get("candidate") and
+                   failures.intersection(stats.as_list(r.get("from"))) for r in records)
+    direct = ready["direct"]
+    if failures:
+        action = "repair"
+    elif (direct["missing"] or direct["blocked"] or direct["failed"] or ready["review"]["state"] == "blocked") and all(
+            latest.get(k, {}).get("outcome") == "pass" for k in automated):
+        action = "hold"
+    else:
+        action = "proceed"
+    return {"action": action, "runs": sorted(failures), "repeat": repeated}
+
+
+def refresh(state_dir: str, active: dict, *, read_only: bool = False, feedback: bool = False) -> dict:
     from . import cli, flow, ledger, spec, stats, views
 
     with activation.locked(state_dir):
@@ -182,6 +220,7 @@ def refresh(state_dir: str, active: dict, *, read_only: bool = False) -> dict:
         return {
             "work": work, "path": str(path), "digest": hashlib.sha256(rendered.encode()).hexdigest(),
             "counts": counts,
+            **({"feedback": _feedback(loaded, own, ready)} if feedback else {}),
             "fresh": _sync(path, rendered, read_only), "next": info["next"],
             "approval": _digest([context.policy, spec.fingerprint(loaded), meta["approved_by"], meta["approved_at"],
                                  meta["approved_seal"], info["waiting"], approvals]),

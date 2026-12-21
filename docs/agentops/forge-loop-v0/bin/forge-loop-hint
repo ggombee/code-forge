@@ -13,6 +13,7 @@
 import argparse
 import json
 import os
+from pathlib import Path
 import re
 import shlex
 import subprocess
@@ -253,7 +254,9 @@ def _hook(event, host, payload, expected=None, state_dir=None):
     if info["state"] == "invalid":
         text += " 요청과 프로젝트에서 확인한 조건·TC를 직접 채우고 다시 판정한다. 근거가 없는 결정만 묻는다."
         if host == "omp" and expected is not None:
-            text += " 명세 작성 직후 대상 폴더에서 `forge-loop-hint prepare`로 판정과 필요한 승인 코드를 바로 제시한다."
+            text += " 명세 작성 직후 대상 폴더에서 `forge-loop-hint prepare`로 위임 범위를 먼저 판정한다."
+    if info["state"] == "awaiting-approval" and host == "omp":
+        text += " 수동 명세도 prepare로 재판정한다. 터미널이나 이름 입력을 요청하지 않는다. 독립 작업을 먼저 계속한다."
     text += " " + CHECKPOINT_NOTICE
     if event == "prompt":
         text += _context_line(payload)
@@ -266,9 +269,16 @@ def _hook(event, host, payload, expected=None, state_dir=None):
 
 
 def _activate(args):
+    if args.session_id and not all(routing._allowed(Path(os.path.abspath(p))) for p in (os.getcwd(), args.profile, args.spec)):
+        print("forge-loop-hint: 보호 대상 개인 자격을 확인할 수 없다", file=sys.stderr)
+        return 2
     state_dir = activation.state_dir(os.getcwd())
     if not state_dir:
         print("forge-loop-hint: Git 작업 폴더 안에서 실행한다", file=sys.stderr)
+        return 2
+    if args.session_id and any('..' in path.split(os.sep) or os.path.abspath(path) != os.path.realpath(path)
+                               for path in (args.profile, args.spec)):
+        print("forge-loop-hint: 명세와 프로필의 실제 경로를 지정한다", file=sys.stderr)
         return 2
     active = {"profile": os.path.realpath(args.profile), "spec": os.path.realpath(args.spec)}
     for key in ("profile", "spec"):
@@ -392,6 +402,16 @@ def main(argv):
     deactivate = commands.add_parser("deactivate")
     prepare = commands.add_parser("prepare", help="현재 OMP 작업의 판정과 승인 제안을 준비한다")
     prepare.add_argument("--session-id", default=os.environ.get("PI_SESSION_ID"))
+    prepare.add_argument("--autopilot", action="store_true", help="사용자가 자율 재개를 허용한 현재 작업에만 적용")
+    advance = commands.add_parser("advance", help="현재 세션의 검증 결과와 다음 독립 작업을 다시 판정한다")
+    advance.add_argument("--session-id", default=os.environ.get("PI_SESSION_ID"))
+    advance.add_argument("--pause", action="store_true")
+    mode = prepare.add_mutually_exclusive_group()
+    mode.add_argument("--side", nargs=2, metavar=("PROFILE", "SPEC"),
+                      help="기존 승인 대기를 보존하고 별도 워크트리에서 준비된 작업 하나만 자율 재개한다")
+    mode.add_argument("--parent", help="현재 세션의 상위 작업 번호. 하위 명세의 범위를 대조한다")
+    mode.add_argument("--independent", nargs=2, action="append", metavar=("PROFILE", "SPEC"),
+                      help="서로 독립인 수동 작업마다 반복한다. 실행 가능한 한 건만 선택한다")
     snapshot = commands.add_parser("checkpoint")
     snapshot.add_argument("--read-only", action="store_true", help="파일을 쓰지 않고 도구 출력 구역을 대조한다")
     status = commands.add_parser("status")
@@ -409,16 +429,36 @@ def main(argv):
         hook = commands.add_parser(event)
         hook.add_argument("--host", choices=("claude", "codex", "omp"), default="claude")
     args = parser.parse_args(argv)
+    if getattr(args, 'session_id', None) and getattr(args, 'host', 'omp') == 'omp':
+        os.environ['PI_SESSION_ID'] = args.session_id
     if args.command == "activate":
         return _activate(args)
     if args.command == "deactivate":
         return _deactivate(args)
     if args.command == "status":
         return _status(args)
-    if args.command in ("checkpoint", "prepare"):
+    if args.command in ("checkpoint", "prepare", "advance"):
         try:
+            if args.command == "advance":
+                from forge_loop import autopilot
+                print(json.dumps(autopilot.advance(args.session_id, pause=args.pause), ensure_ascii=False))
+                return 0
             if args.command == "prepare":
-                print(routing.prepare(args.session_id))
+                from forge_loop import autopilot
+                if args.side:
+                    if not args.autopilot:
+                        raise ValueError('--side는 --autopilot과 함께 쓴다')
+                    print(json.dumps(autopilot.arm_side(args.session_id, args.side, _next), ensure_ascii=False))
+                    return 0
+                batch = None
+                if args.independent:
+                    batch = routing.independent(args.session_id, args.independent, _next,
+                                                runnable=autopilot.RUNNABLE if args.autopilot else None)
+                result = batch if batch else routing.prepare(args.session_id, args.parent)
+                if args.autopilot:
+                    enabled = autopilot.arm(args.session_id, batch)
+                    result = {"autopilot": enabled, **(batch or {"decision": result})}
+                print(json.dumps(result, ensure_ascii=False) if isinstance(result, dict) else result)
                 return 0
             return _checkpoint(args)
         except (OSError, ValueError) as error:
@@ -428,7 +468,10 @@ def main(argv):
         if args.command == "hook-status":
             print(routing.health(args.host, args.session_id))
             return 0
-        return routing.dispatch(args.command, args.host, _read_payload(), _hook, _new_task)
+        payload = _read_payload()
+        if args.host == 'omp' and isinstance(payload.get('session_id'), str):
+            os.environ['PI_SESSION_ID'] = payload['session_id']
+        return routing.dispatch(args.command, args.host, payload, _hook, _new_task)
     except Exception as error:  # 훅은 호스트를 멈추게 하지 않는다. 판정 실패는 지시로 바꾸지 않는다.
         print(f"[forge-loop] 훅 오류: {error}", file=sys.stderr)
         return 0

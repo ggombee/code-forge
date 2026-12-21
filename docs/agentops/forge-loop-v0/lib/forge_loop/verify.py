@@ -333,8 +333,8 @@ def _swap_for_base(base_dir: str, base_ref: str, tests: List[str], profile: Dict
 
 def run(loaded: Dict[str, Any], tests: List[str], profile: Dict[str, Any], ledger_file: str, base_dir: str, *,
         before: bool = False, base_ref: Optional[str] = None, max_mutants: int = 20, timeout: int = 600,
-        keep_paths: Iterable[str] = (), change: Optional[str] = None, lessons: Optional[List[str]] = None
-        ) -> Dict[str, Any]:
+        keep_paths: Iterable[str] = (), change: Optional[str] = None, lessons: Optional[List[str]] = None,
+        selected: Optional[List[str]] = None) -> Dict[str, Any]:
     empty_run = empty_run_pattern(profile)
     rules = policy(profile)
     lint = spec.lint_spec(loaded, **rules)
@@ -342,12 +342,23 @@ def run(loaded: Dict[str, Any], tests: List[str], profile: Dict[str, Any], ledge
     if lint["status"] != "ready":
         return dict(result, stopped="spec", lint=lint)
 
-    result["baseline_recorded"] = ensure_baseline(loaded, ledger_file)
+    targets = [tc for tc in loaded.get("tcs") or [] if tc.get("id") and _runnable(tc)]
+    if selected is not None:
+        ids = set(selected)
+        targets = [tc for tc in targets if tc["id"] in ids and _command(tc)]
+        if not ids or ids != {tc["id"] for tc in targets} or before or base_ref:
+            raise ValueError("부분 검증에는 구현 단계의 실행 가능한 TC만 지정한다")
+        result["mode"] = "partial"
 
+    result["baseline_recorded"] = ensure_baseline(loaded, ledger_file)
     checked = gate.check(loaded, tests, profile)
-    record_gate(loaded, checked, ledger_file, base_dir)
     result["gate"] = checked
-    if not checked["ok"]:
+    # A partial run cannot grant a full gate pass. Only missing coverage
+    # outside its scope may be deferred; every other error still stops it.
+    if selected is None or not checked["ok"]:
+        record_gate(loaded, checked, ledger_file, base_dir)
+    if not checked["ok"] and (selected is None or any(
+            issue["code"] != "G001" or issue["where"] in ids for issue in checked["errors"])):
         return dict(result, stopped="gate")
 
     session = _Session(loaded, ledger_file, base_dir, timeout, change, lessons, empty_run)
@@ -357,7 +368,6 @@ def run(loaded: Dict[str, Any], tests: List[str], profile: Dict[str, Any], ledge
         tc_id: {_inside(base_dir, path): checked["files"][path] for path in paths if path in checked.get("files", {})}
         for tc_id, paths in checked.get("covered", {}).items()
     }
-    targets = [tc for tc in loaded.get("tcs") or [] if tc.get("id") and _runnable(tc)]
     fresh = [tc for tc in targets if (tc.get("row") or "new") in _NEW_ROWS]
 
     if before:
@@ -402,8 +412,16 @@ def run(loaded: Dict[str, Any], tests: List[str], profile: Dict[str, Any], ledge
                 session.base = None
 
     phase_after = lambda tc: "after-fix" if (tc.get("row") or "new") in _NEW_ROWS else "regression"  # noqa: E731
+    via = "partial" if selected is not None else "after"
     for command, tcs in _groups(targets):
-        result["runs"].append(dict(session.run_group(command, tcs, phase_after, "after"), phase="after"))
+        result["runs"].append(dict(session.run_group(command, tcs, phase_after, via), phase="after"))
+
+    if selected is not None:
+        # Do not run selection.full or mutate a shared test file on a partial authorization.
+        records = ledger.read(ledger_file)
+        result["ready"] = stats.readiness(loaded, records, bad_evidence=bad_evidence(loaded, records, base_dir),
+                                          **end_rules(profile))
+        return result
 
     full = (profile.get("selection") or {}).get("full")
     if full and full not in {run["cmd"] for run in result["runs"] if run.get("phase") == "after"}:

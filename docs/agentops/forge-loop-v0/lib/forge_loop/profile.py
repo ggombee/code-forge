@@ -145,6 +145,16 @@ def load_profile(path: Optional[str]) -> dict:
             if profile.name == "profile.json":
                 merged["_local_binding"] = {"request": key, "work": directory.name,
                                             "spec": str(directory / f"{directory.name}.md")}
+    profile = Path(path).absolute()
+    receipt = profile.parent / 'authorization.json'
+    if (profile.name == 'profile.json' and (receipt.exists() or receipt.is_symlink())
+            and approval == {'require_seal': True, 'required_from_grade': 2}
+            and not merged['risk_paths'] and not merged['selection']['full']):
+        from . import activation, delegation
+        binding = merged.pop('_local_binding', None)
+        resolved = delegation.resolve(profile, activation.state_dir(project_root(merged, str(profile.parent))), binding, merged)
+        if resolved:
+            merged['_local_binding'] = resolved
     return merged
 
 

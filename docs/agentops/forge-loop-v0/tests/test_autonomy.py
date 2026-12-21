@@ -52,17 +52,17 @@ class PolicyTest(SessionCase):
         cfg = json.loads(profile.read_text())
         cfg['approval']['required_from_grade'] = 0
         profile.write_text(json.dumps(cfg))
-        self.assertIn('승인 이름 #', self.hint('prepare'))
+        self.assertIn('승인 #', self.hint('prepare'))
 
     def test_offer_without_review_prompt_rejects_changed_content(self):
         path = self.development()
         offer = self.hint('prepare')
-        answer = '승인 본인 #' + offer.split('승인 이름 #')[1][:12]
+        answer = self.decision(offer)
         path.write_text(path.read_text().replace('합계가 일치한다', '합계는 4다'))
         replacement = json.loads(self.call('omp', 'prompt', prompt=answer))['text']
         self.assertIn('awaiting-approval', replacement)
         self.assertIn('- 승인: 대기', path.read_text())
-        answer = '승인 본인 #' + replacement.split('승인 이름 #')[1][:12]
+        answer = self.decision(replacement)
         self.assertIn(': ready', json.loads(self.call('omp', 'prompt', prompt=answer))['text'])
 
 
@@ -167,9 +167,9 @@ class LifecycleTest(SessionCase):
         state = dict(at=state['at'], loop='ACTIVE', base=hashlib.sha256(str(repo).encode()).hexdigest())
         receipt.write_text(json.dumps(state))
         offer = self.hint('prepare')
-        self.assertIn('승인 이름 #', offer)
+        self.assertIn('승인 #', offer)
         self.assertIn('- 승인: 대기', Path(marker['spec']).read_text())
-        answer = '승인 본인 #' + offer.split('승인 이름 #')[1][:12]
+        answer = self.decision(offer)
         result = json.loads(self.call('omp', 'prompt', cwd=str(repo), prompt=answer))
         self.assertIn(': ready', result['text'])
 

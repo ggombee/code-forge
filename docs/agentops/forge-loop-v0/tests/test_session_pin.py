@@ -33,7 +33,7 @@ class ManualSessionTest(SessionCase):
         self.hint(*left, session='one')
         self.hint(*right, session='two')
         offer = self.hint('prepare', session='one')
-        answer = '승인 본인 #' + offer.split('승인 이름 #')[1][:12]
+        answer = self.decision(offer)
         self.call('omp', 'prompt', cwd=str(self.repo), session='two', prompt=answer)
         self.assertIn('- 승인: 대기', right[2].read_text())
         self.call('omp', 'prompt', cwd=str(self.repo), session='one', prompt=answer)

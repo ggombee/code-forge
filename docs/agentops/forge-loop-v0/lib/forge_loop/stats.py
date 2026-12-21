@@ -377,7 +377,13 @@ def readiness(
     last_recheck: dict[str, str] = {}
     last_recheck_run: dict[str, dict] = {}
     last_post_deploy: dict[str, str] = {}
+    partial: set[str] = set()
     for run in current:
+        # A standalone run or post-deploy check cannot replace the skipped verification.
+        if run.get("via") == "partial":
+            partial.update(as_list(run.get("tc")))
+        elif partial and run.get("via") == "after":
+            partial.difference_update(as_list(run.get("tc")))
         target = {"recheck": last_recheck, "post-deploy": last_post_deploy}.get(_text(run.get("phase")))
         if target is None:
             continue
@@ -460,6 +466,8 @@ def readiness(
         reasons.append(f"실행 전 검사 뒤에 테스트 파일이 바뀌었다: {', '.join(changed)}. 다시 검사한다")
     if not_passed:
         reasons.append(f"통과하지 않은 TC: {', '.join(not_passed)}")
+    if partial:
+        reasons.append(f"부분 실행한 TC는 전체 verify로 다시 확인한다: {', '.join(tc for tc in tc_ids if tc in partial)}")
     if recheck_open:
         reasons.append(f"재확인이 끝나지 않은 TC: {', '.join(recheck_open)}")
     if pending_post_deploy:
