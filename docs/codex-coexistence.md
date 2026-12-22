@@ -224,3 +224,20 @@ Claude에서 Codex를 호출할 때 사용자 직접 workflow에는 [OpenAI 공�
 - prompt 역할극을 read-only sandbox로 간주
 - 고정된 최신 모델 ID를 canonical 문서에 보존
 - 같은 Work의 상태 원장을 호스트별로 중복 운영하거나 공통 정책의 변경 전파 없이 사본을 유지. 평가로 채택한 별도 host/model 본문과 생성물은 허용
+
+---
+
+## 9. 구현 현황 (Lane B — pack compiler)
+
+> 아래 상태는 `tools/pack-compiler/`의 로컬·임시 디렉터리(fixture) 검증 결과이며, **실제 호스트 런타임 검증 완료를 뜻하지 않는다.**
+
+| 항목 | 상태 | 비고 |
+|---|---|---|
+| zero-dependency Bun/TS pack compiler (`tools/pack-compiler/`) | 로컬 구현·검증 | `rules/`, `skills/`, `agents/` → `claude`(full 기본) / `codex`(core 기본) 빌드·dry-run |
+| 결정적 `manifest.json` | 로컬 구현·검증 | 안정 component ID·alias·source SHA-256·소유 파일 digest, 캐시 절대경로 및 미치환 `CLAUDE_PLUGIN_ROOT` 0건 검증 |
+| Codex `.codex/agents/*.toml` 경고 | 로컬 구현·검증 | `manifest.json`의 `CODEX_SANDBOX_INHERITANCE` 경고와 TOML 헤더 경고 포함. 가짜 `sandbox = "read-only"` 키 미생성 |
+| Codex `skills/*/agents/openai.yaml` | 로컬 구현·검증 | 고비용·workflow·명시 전용 스킬에 `allow_implicit_invocation: false` 생성 |
+| 비파괴 설치·충돌 preview·idempotent 재설치·소유 파일 전용 uninstall | 로컬 구현·검증 | `<!-- BEGIN/END code-forge-pack:<host> -->` 마커 병합, 미추적/사용자 수정 파일 보존, `.code-forge-pack/install-state.json` 추적 |
+| CLI (`build` / `install` / `uninstall`) | 로컬 구현·검증 | `--dry-run`, `--json`, `--strict`, `--pack <core|full>`, `--source <dir>` 지원 |
+| 실제 Claude Code / Codex 호스트 discovery·trigger·sandbox | **미검증** | 임시 디렉터리 단위 테스트만 통과. `~/.claude`, `~/.codex` 미접촉 |
+| hook adapter·marketplace 카탈로그·자동 갱신·rollback | **미구현** | 후속 단계(P2/P3) 범위 |
