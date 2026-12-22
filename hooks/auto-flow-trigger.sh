@@ -49,7 +49,8 @@ ROUTE_FILE="$PROJECT_ROOT/.claude/state/route.json"
 if command -v jq >/dev/null 2>&1 && [ ! -f "$WRAP_MARKER" ] && [ -f "$ROUTE_FILE" ]; then
   HINT_TS=$(jq -r '.wrapup_hint.ts // empty' "$ROUTE_FILE" 2>/dev/null || echo "")
   if [ -n "$HINT_TS" ]; then
-    HINT_EPOCH=$(date -j -u -f "%Y-%m-%dT%H:%M:%SZ" "$HINT_TS" +%s 2>/dev/null || echo 0)
+    HINT_EPOCH=$(date -j -u -f "%Y-%m-%dT%H:%M:%SZ" "$HINT_TS" +%s 2>/dev/null \
+      || date -u -d "$HINT_TS" +%s 2>/dev/null || echo 0)
     NOW_EPOCH=$(date -u +%s)
     if [ "$HINT_EPOCH" -gt 0 ] && [ $((NOW_EPOCH - HINT_EPOCH)) -lt 7200 ]; then
       touch "$WRAP_MARKER" 2>/dev/null || true
