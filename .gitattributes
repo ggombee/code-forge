@@ -1,0 +1,5 @@
+# Keep POSIX executable scripts LF even when Windows core.autocrlf=true
+*.sh text eol=lf
+bin/* text eol=lf
+docs/agentops/forge-loop-v0/bin/* text eol=lf
+experiments/g0b-tui-remote/run.py text eol=lf
