@@ -352,12 +352,27 @@ fi
 # Whetstone 초안 대기 보고 (1줄 — state-schema §7, 마스터플랜 5단계. 채택은 사람이)
 WHET_DIR="$WORK_DIR/.claude/state/whetstone"
 if [ -d "$WHET_DIR" ]; then
-  WHET_DRAFTS=$(grep -l '^status: draft' "$WHET_DIR"/*.md 2>/dev/null | wc -l | tr -d ' ')
-  if [ "${WHET_DRAFTS:-0}" -gt 0 ]; then
+  WHET_DRAFTS=$(grep -l '^status: draft' "$WHET_DIR"/*.md 2>/dev/null | wc -l | tr -d ' ' || true)
+  WHET_DRAFTS="${WHET_DRAFTS:-0}"
+  if [ "$WHET_DRAFTS" -gt 0 ]; then
     echo ""
     echo "[code-forge] Whetstone 규칙 초안 ${WHET_DRAFTS}건 대기 — /forge-status로 검토 (status를 accepted/rejected로)"
   fi
 fi
+
+# 잠금 파일을 쥔 채 명령을 돌린다. flock 명령이 없으면(macOS 기본) python3로 같은 잠금을 잡는다.
+# 잠금을 못 잡으면 건너뛴다 — 정리는 다음 세션 시작 때 다시 한다.
+with_state_lock() {
+  local lock_file="$1"; shift
+  [ -L "$lock_file" ] && return 0
+  (
+    if command -v flock >/dev/null 2>&1; then
+      flock -x 9
+    else
+      python3 -B -c 'import fcntl; fcntl.flock(9, fcntl.LOCK_EX)'
+    fi && "$@"
+  ) 2>/dev/null 9>>"$lock_file" || true
+}
 
 # quality.jsonl GC (7일 경과 엔트리 → archive 이동, 10MB 초과 시 앞쪽 절반 archive)
 # 계약: docs/contracts/state-schema.md §2
@@ -365,43 +380,83 @@ fi
 #   - 3-인자 match()는 gawk 전용 — macOS BSD awk에서 매번 에러로 GC가 영구 무동작이었음 → POSIX match+substr
 #   - 삭제 → quality.archive.jsonl append로 변경: 반복 패턴 히스토리는 Whetstone(마스터플랜 5단계)의
 #     입력 데이터라 유실 금지 (정보보존 원칙). 활성 파일만 가볍게 유지
-JSONL_FILE="$WORK_DIR/.claude/state/quality.jsonl"
-ARCHIVE_FILE="$WORK_DIR/.claude/state/quality.archive.jsonl"
-if [ -f "$JSONL_FILE" ]; then
-  SIZE=$(wc -c < "$JSONL_FILE" 2>/dev/null || echo 0)
+# symlink 방어 + flock 직렬화 + mktemp: state dir 밖 쓰기 및 동시 append 유실 방지.
+STATE_DIR_GC="$WORK_DIR/.claude/state"
+JSONL_FILE="$STATE_DIR_GC/quality.jsonl"
+ARCHIVE_FILE="$STATE_DIR_GC/quality.archive.jsonl"
+run_quality_gc() {
+  local tmp_file size total half cutoff
+  if [ -L "$STATE_DIR_GC" ] || [ -L "$JSONL_FILE" ] || [ -L "$ARCHIVE_FILE" ]; then
+    return 0
+  fi
+  [ -f "$JSONL_FILE" ] || return 0
+  size=$(wc -c < "$JSONL_FILE" 2>/dev/null | tr -d ' ' || echo 0)
   # 10MB = 10485760
-  if [ "$SIZE" -gt 10485760 ]; then
-    # 앞쪽 절반 archive, 뒤쪽 절반 유지
-    TOTAL=$(wc -l < "$JSONL_FILE")
-    HALF=$((TOTAL / 2))
-    head -n "$((TOTAL - HALF))" "$JSONL_FILE" >> "$ARCHIVE_FILE" 2>/dev/null || true
-    tail -n "$HALF" "$JSONL_FILE" > "$JSONL_FILE.tmp" && mv "$JSONL_FILE.tmp" "$JSONL_FILE"
+  if [ "${size:-0}" -gt 10485760 ]; then
+    total=$(wc -l < "$JSONL_FILE" | tr -d ' ')
+    half=$((total / 2))
+    tmp_file=$(mktemp "$STATE_DIR_GC/.quality.jsonl.tmp.XXXXXX" 2>/dev/null || echo "")
+    if [ -n "$tmp_file" ]; then
+      if head -n "$((total - half))" "$JSONL_FILE" >> "$ARCHIVE_FILE" 2>/dev/null \
+        && tail -n "$half" "$JSONL_FILE" > "$tmp_file" 2>/dev/null; then
+        mv "$tmp_file" "$JSONL_FILE"
+      else
+        rm -f "$tmp_file"
+      fi
+    fi
   fi
   # 7일 경과 → archive (best-effort, 포맷 가정. ts 없는 줄도 archive로 — 유실 0)
-  CUTOFF=$(date -u -v-7d +"%Y-%m-%dT%H:%M:%SZ" 2>/dev/null || date -u -d '7 days ago' +"%Y-%m-%dT%H:%M:%SZ" 2>/dev/null)
-  if [ -n "$CUTOFF" ]; then
-    awk -v cutoff="$CUTOFF" -v arch="$ARCHIVE_FILE" '{
-      if (match($0, /"ts":"[^"]*"/)) {
-        ts = substr($0, RSTART + 6, RLENGTH - 7)
-        if (ts >= cutoff) { print } else { print >> arch }
-      } else { print >> arch }
-    }' "$JSONL_FILE" > "$JSONL_FILE.tmp" 2>/dev/null && mv "$JSONL_FILE.tmp" "$JSONL_FILE" || rm -f "$JSONL_FILE.tmp"
+  cutoff=$(date -u -v-7d +"%Y-%m-%dT%H:%M:%SZ" 2>/dev/null || date -u -d '7 days ago' +"%Y-%m-%dT%H:%M:%SZ" 2>/dev/null || true)
+  if [ -n "$cutoff" ]; then
+    tmp_file=$(mktemp "$STATE_DIR_GC/.quality.jsonl.tmp.XXXXXX" 2>/dev/null || echo "")
+    if [ -n "$tmp_file" ]; then
+      if awk -v cutoff="$cutoff" -v arch="$ARCHIVE_FILE" '{
+        if (match($0, /"ts":"[^"]*"/)) {
+          ts = substr($0, RSTART + 6, RLENGTH - 7)
+          if (ts >= cutoff) { print } else { print >> arch }
+        } else { print >> arch }
+      }' "$JSONL_FILE" > "$tmp_file" 2>/dev/null; then
+        mv "$tmp_file" "$JSONL_FILE"
+      else
+        rm -f "$tmp_file"
+      fi
+    fi
   fi
+  return 0
+}
+if [ -d "$STATE_DIR_GC" ] && [ ! -L "$STATE_DIR_GC" ] && [ -f "$JSONL_FILE" ]; then
+  with_state_lock "$STATE_DIR_GC/.quality.jsonl.lock" run_quality_gc
 fi
 
 # progress-archive.md 무한 누적 방지 (F3, 2026-06-14 — HISTORY:868)
 # 기존 progress-archive.md는 참고용 히스토리이며 자동 주입하지 않는다.
 # 10MB 초과 시 앞쪽 절반을 .old.md로 회전 — 삭제 아님, "완전 히스토리 보존" 의도 유지.
-PA_FILE="$WORK_DIR/.claude/state/progress-archive.md"
-PA_OLD="$WORK_DIR/.claude/state/progress-archive.old.md"
-if [ -f "$PA_FILE" ]; then
-  PA_SIZE=$(wc -c < "$PA_FILE" 2>/dev/null || echo 0)
-  if [ "$PA_SIZE" -gt 10485760 ]; then
-    PA_TOTAL=$(wc -l < "$PA_FILE")
-    PA_HALF=$((PA_TOTAL / 2))
-    head -n "$((PA_TOTAL - PA_HALF))" "$PA_FILE" >> "$PA_OLD" 2>/dev/null || true
-    tail -n "$PA_HALF" "$PA_FILE" > "$PA_FILE.tmp" && mv "$PA_FILE.tmp" "$PA_FILE"
+PA_FILE="$STATE_DIR_GC/progress-archive.md"
+PA_OLD="$STATE_DIR_GC/progress-archive.old.md"
+run_pa_gc() {
+  local pa_size pa_total pa_half pa_tmp
+  if [ -L "$STATE_DIR_GC" ] || [ -L "$PA_FILE" ] || [ -L "$PA_OLD" ]; then
+    return 0
   fi
+  [ -f "$PA_FILE" ] || return 0
+  pa_size=$(wc -c < "$PA_FILE" 2>/dev/null | tr -d ' ' || echo 0)
+  if [ "${pa_size:-0}" -gt 10485760 ]; then
+    pa_total=$(wc -l < "$PA_FILE" | tr -d ' ')
+    pa_half=$((pa_total / 2))
+    pa_tmp=$(mktemp "$STATE_DIR_GC/.progress-archive.tmp.XXXXXX" 2>/dev/null || echo "")
+    if [ -n "$pa_tmp" ]; then
+      if head -n "$((pa_total - pa_half))" "$PA_FILE" >> "$PA_OLD" 2>/dev/null \
+        && tail -n "$pa_half" "$PA_FILE" > "$pa_tmp" 2>/dev/null; then
+        mv "$pa_tmp" "$PA_FILE"
+      else
+        rm -f "$pa_tmp"
+      fi
+    fi
+  fi
+  return 0
+}
+if [ -d "$STATE_DIR_GC" ] && [ ! -L "$STATE_DIR_GC" ] && [ -f "$PA_FILE" ]; then
+  with_state_lock "$STATE_DIR_GC/.progress-archive.lock" run_pa_gc
 fi
 
 # ─────────────────────────────────────────────
@@ -418,7 +473,7 @@ if [ -n "$HOOK_INPUT" ] && [ -x "$FORGE_BIN" ] && command -v jq >/dev/null 2>&1;
       | jq -r 'select(.message.model? // empty != "") | .message.model' 2>/dev/null \
       | tail -1 || echo "")
     if [ -n "$MODEL_VER" ]; then
-      printf '{"model_version":"%s","producer":"session-init"}' "$MODEL_VER" \
+      jq -n -c --arg mv "$MODEL_VER" '{"model_version":$mv,"producer":"session-init"}' \
         | "$FORGE_BIN" emit-event >/dev/null 2>&1 || true
     fi
   fi

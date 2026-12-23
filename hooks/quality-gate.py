@@ -15,6 +15,7 @@ sys.path.insert(0, str(PLUGIN_ROOT / "lib"))
 from quality_gate import Gate  # noqa: E402
 from plan_only import active as plan_only_active  # noqa: E402
 from runtime import git, project_root, safe_path  # noqa: E402
+from state_io import file_lock  # noqa: E402
 
 
 def encode(data):
@@ -41,7 +42,8 @@ def record(root, result, session_id):
     state = root / ".claude/state"
     flag = state / "reflect.flag"
     log = state / "quality.jsonl"
-    for path in (state, flag, log, state / "route.json", state / ".route.json.tmp"):
+    lock = state / ".quality.jsonl.lock"  # session-init.sh holds it while it moves old rows out
+    for path in (state, flag, log, lock, state / "route.json", state / ".route.json.tmp"):
         if not safe_path(root, path):
             raise ValueError("unsafe state path: " + str(path))
     state.mkdir(parents=True, exist_ok=True)
@@ -58,10 +60,11 @@ def record(root, result, session_id):
     elif result["status"] == "pass" and flag.is_file():
         flag.unlink()
         events.append(dict(type="reflect", status="pass", detail="REFLECT flag 해제 — 품질 검증 통과"))
-    with log.open("a") as stream:
+    with file_lock(lock, timeout=10), log.open("a") as stream:
         for event in events:
             stream.write(encode(dict(event, ts=timestamp, sid=session_id)) + "\n")
-            emit(event)
+    for event in events:
+        emit(event)
     blocks = sorted({e["type"] for e in events if e["status"] in {"warn", "fail"}})
     emit_route(root, {"last_gate": {"status": result["status"], "blocks": " ".join(blocks)}})
     if result["changed_files"]:

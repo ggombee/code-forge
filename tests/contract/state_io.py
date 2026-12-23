@@ -61,6 +61,17 @@ class StateIO(unittest.TestCase):
         self.assertEqual(result["schema_version"], "1")
         self.assertEqual(result["producer"], "bin/forge emit-event")
 
+    # tc: TC-4
+    def test_schema_version_is_always_one(self):
+        self.snapshot.write_text('{"schema_version":"2","old":1}')
+        self.assertEqual(self.update({"new": 1})["schema_version"], "1")
+        before = self.snapshot.read_bytes()
+        for version in ["2", 1, ""]:
+            with self.subTest(version=version):
+                with self.assertRaises(ValueError):
+                    self.update({"schema_version": version})
+                self.assertEqual(self.snapshot.read_bytes(), before)
+
     def test_explicit_scopes_keep_gate_results_independent(self):
         a = (*self.parts, "runs", "run-a")
         b = (*self.parts, "runs", "run-b")

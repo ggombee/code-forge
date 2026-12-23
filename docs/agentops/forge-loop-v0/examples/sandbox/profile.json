@@ -1,0 +1,16 @@
+{
+  "version": "v0",
+  "data_dir": ".forge-loop",
+  "root": null,
+  "review": { "required_from_grade": 1 },
+  "criteria": { "source": "docs/requirements.md", "id_pattern": "R-\\d+" },
+  "runners": { "unit": "node --test" },
+  "selection": {
+    "related": "node --test {files}",
+    "full": "node --test",
+    "test_globs": ["test/**"],
+    "max_files": 150,
+    "full_when": ["package.json", "*.config.*"]
+  },
+  "risk_paths": []
+}

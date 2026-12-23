@@ -1,0 +1,26 @@
+{
+  "version": "v0",
+  "data_dir": ".forge-loop",
+  "root": null,
+  "criteria": {"source": null, "id_pattern": null},
+  "approval": {"require_seal": false, "required_from_grade": 2},
+  "review": {"required_from_grade": 1},
+  "runners": {"unit": null, "integration": null, "e2e": null, "screen": null, "sweep": null},
+  "markers": {"tc_regex": "(?:tc|covers)\\s*[:=]\\s*((?:[A-Za-z0-9_.#-]*TC-[A-Za-z0-9_.-]+)(?:\\s*,\\s*[A-Za-z0-9_.#-]*TC-[A-Za-z0-9_.-]+)*)",
+              "by": "comment"},
+  "forbidden": [
+    {"id": "focused-test", "pattern": "\\b(?:test|it|describe)\\s*\\.\\s*only\\s*\\(", "message": "일부 테스트만 도는 표식이 남아 있다"},
+    {"id": "skipped-test", "pattern": "\\b(?:test|it|describe)\\s*\\.\\s*(?:skip|fixme|todo)\\s*\\(", "message": "건너뛰는 테스트가 있다"},
+    {"id": "skip-option", "pattern": "\\{[^}]*\\b(?:skip|only|todo)\\s*:\\s*true", "message": "옵션으로 건너뛰거나 일부만 도는 테스트가 있다"},
+    {"id": "py-skip", "pattern": "@\\s*(?:unittest\\s*\\.\\s*skip|pytest\\s*\\.\\s*mark\\s*\\.\\s*(?:skip|xfail))", "message": "건너뛰는 테스트가 있다"},
+    {"id": "fixed-wait", "pattern": "waitForTimeout\\s*\\(", "message": "고정 대기를 쓴다"}
+  ],
+  "selection": {"related": null, "full": null, "max_files": 150,
+                "full_when": ["package.json", "*.config.*", "**/messages/**", "**/packages/**"],
+                "test_globs": [], "empty_run_pattern": null},
+  "risk_paths": [],
+  "presentation": {"extensions": [".css", ".scss"], "text_only_extensions": []},
+  "skills": {},
+  "spec_dir": null,
+  "publish": {}
+}

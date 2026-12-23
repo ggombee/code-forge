@@ -1,0 +1,8 @@
+{"id": "R-1", "at": "2026-01-01T00:00:00Z", "kind": "run", "work": "W-1", "spec": "v1", "tc": "TC-1", "outcome": "fail", "phase": "before-fix"}
+{"id": "R-2", "at": "2026-01-01T00:01:00Z", "kind": "run", "work": "W-1", "spec": "v1", "tc": "TC-1", "outcome": 
+
+["목록은", "기록이", "아니다"]
+{"id": "F-4", "at": "2026-01-01T00:02:00Z", "kind": "finding", "found_at": "qa", "class": "impl"}
+{"id": "Z-1", "at": "2026-01-01T00:03:00Z", "note": "kind가 없다"}
+이 줄은 JSON이 아니다
+{"id": "R-7", "at": "2026-01-01T00:04:00Z", "kind": "run", "work": "W-1", "spec": "v1", "tc": "TC-1", "outcome": "pass", "phase": "after-fix", "evidence": "out/tc-1.log"}

@@ -108,6 +108,7 @@ failed_files:
 - 7일 경과 엔트리는 `session-init.sh`가 세션 시작 시 `quality.archive.jsonl`로 이동 (활성 파일만 가볍게 유지)
 - 파일 크기 10MB 초과 시 앞쪽 절반을 archive로 이동
 - **유실 0 원칙**: 반복 패턴 히스토리는 Whetstone(규칙 초안 스캔)의 입력 — 스캔 도구는 active+archive 양쪽을 봐야 함
+- Stop 훅의 쓰기와 GC는 같은 잠금(`.claude/state/.quality.jsonl.lock`, `flock`)을 잡는다. `flock` 명령이 없으면 python3로 잡고, 잠금 파일이 링크이면 GC를 건너뛴다
 - 비고: 구버전 GC는 gawk 전용 match() 때문에 macOS에서 영구 무동작이었음 (수리 전 기록이 보존된 이유)
 
 **호환성**:

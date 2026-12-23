@@ -1,4 +1,5 @@
 """Isolated Git fixtures: never run cleanup or hooks against a real project."""
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -254,7 +255,77 @@ class RuntimeSafety(unittest.TestCase):
         self.assertEqual((outside / "reflect.flag").read_text(), "preserve")
         self.assertEqual(events[0]["type"], "runtime")
 
-    @unittest.skipUnless(subprocess.run(["/bin/sh", "-c", "command -v jq"], capture_output=True).returncode == 0, "jq not installed")
+    def lock_quality_log(self):
+        """Hold the lock that both the Stop hook and session start need for quality.jsonl."""
+        lock = self.write(".claude/state/.quality.jsonl.lock", "").open("r+")
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return lock
+
+    def start_hook(self, name, **env):
+        return subprocess.Popen(["/bin/bash", str(SOURCE / "hooks" / name)], cwd=self.root, env=dict(self.env, **env),
+                                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def start_session(self):
+        manifest = self.base / "plugin/.claude-plugin/plugin.json"
+        if not manifest.exists():  # Rewriting would empty the file under a session that is still reading it.
+            manifest.parent.mkdir(parents=True)
+            manifest.write_text('{"version":"1.0.0"}\n')
+        return self.start_hook("session-init.sh", CLAUDE_PLUGIN_ROOT=str(self.base / "plugin"), CLAUDE_CWD=str(self.root))
+
+    def quality_row(self, sid, days):
+        stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - days * 86400))
+        return json.dumps(dict(ts=stamp, sid=sid), separators=(",", ":")) + "\n"
+
+    # tc: TC-1
+    def test_stop_waits_while_session_start_rotates_the_log(self):
+        self.setup_types(lint=1)
+        log = self.write(".claude/state/quality.jsonl", "")
+        flag = self.root / ".claude/state/reflect.flag"
+        lock = self.lock_quality_log()
+        process = self.start_hook("quality-gate.sh")
+        try:
+            deadline = time.monotonic() + 15
+            while not flag.exists() and time.monotonic() < deadline:
+                time.sleep(0.02)
+            time.sleep(0.3)  # The flag precedes the rows, so an unlocked writer is done by now.
+            self.assertEqual(log.read_text(), "")
+            os.replace(self.write(".claude/state/rotated", ""), log)
+        finally:
+            lock.close()
+            self.assertEqual(process.wait(timeout=15), 0)
+        self.assertIn("fail", [json.loads(line)["status"] for line in log.read_text().splitlines()])
+
+    # tc: TC-2
+    def test_session_start_waits_for_writers_and_archives_each_row_once(self):
+        log = self.write(".claude/state/quality.jsonl", self.quality_row("old", 10) + self.quality_row("recent", 1))
+        archive = self.root / ".claude/state/quality.archive.jsonl"
+        lock = self.lock_quality_log()
+        sessions = [self.start_session() for _ in range(4)]
+        try:
+            with self.assertRaises(subprocess.TimeoutExpired):
+                sessions[0].wait(timeout=2)
+            self.assertFalse(archive.exists())
+            with log.open("a") as stream:
+                stream.write(self.quality_row("late", 0))
+        finally:
+            lock.close()
+            self.assertEqual([process.wait(timeout=15) for process in sessions], [0] * 4)
+        self.assertEqual([json.loads(line)["sid"] for line in archive.read_text().splitlines()], ["old"])
+        self.assertEqual([json.loads(line)["sid"] for line in log.read_text().splitlines()], ["recent", "late"])
+
+    # tc: TC-3
+    def test_linked_log_lock_never_touches_its_target(self):
+        self.setup_types(lint=1)
+        outside = self.base / "outside"
+        outside.write_text("preserve")
+        rows = self.quality_row("old", 10)
+        log = self.write(".claude/state/quality.jsonl", rows)
+        (self.root / ".claude/state/.quality.jsonl.lock").symlink_to(outside)
+        self.assertEqual(self.hook()[0]["type"], "runtime")
+        self.assertEqual(self.start_session().wait(timeout=15), 0)
+        self.assertEqual(outside.read_text(), "preserve")
+        self.assertEqual(log.read_text(), rows)
+
     def test_stop_route_and_forge_status_contract(self):
         self.setup_types(lint=2)
         self.hook()

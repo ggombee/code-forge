@@ -39,32 +39,47 @@ case "$CMD" in
     QUALITY_FAIL=0
     if [ -f "$STATE_DIR/quality.jsonl" ]; then
       # grep -c는 0 매치여도 "0"을 출력하고 exit 1 — `|| echo 0`을 붙이면 0이 두 줄 되는 함정
-      QUALITY_COUNT=$(grep -cE "$GATE_TYPES" "$STATE_DIR/quality.jsonl" 2>/dev/null); QUALITY_COUNT=${QUALITY_COUNT:-0}
-      QUALITY_PASS=$(grep -E "$GATE_TYPES" "$STATE_DIR/quality.jsonl" 2>/dev/null | grep -c '"status":"pass"')
-      QUALITY_WARN=$(grep -E "$GATE_TYPES" "$STATE_DIR/quality.jsonl" 2>/dev/null | grep -c '"status":"warn"')
-      QUALITY_FAIL=$(grep -E "$GATE_TYPES" "$STATE_DIR/quality.jsonl" 2>/dev/null | grep -c '"status":"fail"')
+      QUALITY_COUNT=$(grep -cE "$GATE_TYPES" "$STATE_DIR/quality.jsonl" 2>/dev/null || true); QUALITY_COUNT=${QUALITY_COUNT:-0}
+      QUALITY_PASS=$(grep -E "$GATE_TYPES" "$STATE_DIR/quality.jsonl" 2>/dev/null | grep -c '"status":"pass"' || true); QUALITY_PASS=${QUALITY_PASS:-0}
+      QUALITY_WARN=$(grep -E "$GATE_TYPES" "$STATE_DIR/quality.jsonl" 2>/dev/null | grep -c '"status":"warn"' || true); QUALITY_WARN=${QUALITY_WARN:-0}
+      QUALITY_FAIL=$(grep -E "$GATE_TYPES" "$STATE_DIR/quality.jsonl" 2>/dev/null | grep -c '"status":"fail"' || true); QUALITY_FAIL=${QUALITY_FAIL:-0}
     fi
 
     # Whetstone 초안 대기 수 (state-schema §7)
     WHET_DRAFTS=0
     if [ -d "$STATE_DIR/whetstone" ]; then
-      WHET_DRAFTS=$(grep -l '^status: draft' "$STATE_DIR"/whetstone/*.md 2>/dev/null | wc -l | tr -d ' ')
+      WHET_DRAFTS=$(grep -l '^status: draft' "$STATE_DIR"/whetstone/*.md 2>/dev/null | wc -l | tr -d ' ' || true)
+      WHET_DRAFTS=${WHET_DRAFTS:-0}
     fi
 
     NOTEPAD_LINES=0
     [ -f "$STATE_DIR/notepad.md" ] && NOTEPAD_LINES=$(wc -l < "$STATE_DIR/notepad.md" | tr -d ' ')
 
     DECISIONS_COUNT=0
-    [ -f "$STATE_DIR/decisions.md" ] && DECISIONS_COUNT=$(grep -c '^## ' "$STATE_DIR/decisions.md" 2>/dev/null || echo 0)
+    if [ -f "$STATE_DIR/decisions.md" ]; then
+      DECISIONS_COUNT=$(grep -c '^## ' "$STATE_DIR/decisions.md" 2>/dev/null || true)
+      DECISIONS_COUNT=${DECISIONS_COUNT:-0}
+    fi
 
     USAGE_TOTAL=0
     [ -f "$USAGE_LOG" ] && USAGE_TOTAL=$(wc -l < "$USAGE_LOG" | tr -d ' ')
 
     # 실시간 라우팅 스냅샷 (v1-ADDITIVE — event-schema.md §1 HYBRID transport)
-    # route.json 없거나 jq 없거나 파싱 불가면 null — 소비자(parse-forge)는 미지 필드 무시
+    # route.json 없거나 파싱 불가면 null — 소비자(parse-forge)는 미지 필드 무시
     ROUTE="null"
-    if [ -f "$STATE_DIR/route.json" ] && command -v jq >/dev/null 2>&1; then
-      ROUTE=$(jq -c . "$STATE_DIR/route.json" 2>/dev/null) || ROUTE="null"
+    if [ -f "$STATE_DIR/route.json" ]; then
+      if command -v jq >/dev/null 2>&1; then
+        ROUTE=$(jq -c . "$STATE_DIR/route.json" 2>/dev/null) || ROUTE="null"
+      elif command -v python3 >/dev/null 2>&1; then
+        ROUTE=$(python3 -B -c '
+import json, sys
+try:
+    with open(sys.argv[1], "r", encoding="utf-8") as f:
+        print(json.dumps(json.load(f), ensure_ascii=False, separators=(",", ":")))
+except Exception:
+    print("null")
+' "$STATE_DIR/route.json" 2>/dev/null) || ROUTE="null"
+      fi
       [ -z "$ROUTE" ] && ROUTE="null"
     fi
 
@@ -72,16 +87,19 @@ case "$CMD" in
     VERSION=$(grep -o '"version": *"[^"]*"' "${CLAUDE_PLUGIN_ROOT:-$(dirname "$0")/..}/.claude-plugin/plugin.json" 2>/dev/null | head -1 | grep -o '"[^"]*"$' | tr -d '"')
 
     if [ "$FORMAT" = "json" ]; then
+      json_esc() {
+        printf '%s' "$1" | tr -d '\r\n' | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e $'s/\t/\\\\t/g'
+      }
       # Schema v1 준수 — state-schema.md 참조
       cat <<JSON
 {
   "schema_version": "1",
-  "plugin_version": "${VERSION:-unknown}",
-  "project": "$(basename "$PROJECT_ROOT")",
+  "plugin_version": "$(json_esc "${VERSION:-unknown}")",
+  "project": "$(json_esc "$(basename "$PROJECT_ROOT")")",
   "state": {
     "reflect_active": $REFLECT_ACTIVE,
-    "reflect_timestamp": "$REFLECT_TS",
-    "reflect_blocks": "$REFLECT_BLOCKS",
+    "reflect_timestamp": "$(json_esc "$REFLECT_TS")",
+    "reflect_blocks": "$(json_esc "$REFLECT_BLOCKS")",
     "quality_events": $QUALITY_COUNT,
     "quality_pass": $QUALITY_PASS,
     "quality_warn": $QUALITY_WARN,
@@ -122,6 +140,7 @@ JSON
 
   emit-event)
     # Preserve the v1 deep-merge contract, serialize read/merge/replace as one update.
+    # schema_version은 "1"만 받는다 (v1-additive — event-schema.md §4).
     python3 -B "${CLAUDE_PLUGIN_ROOT:-$(dirname "$0")/..}/lib/state_io.py" \
       --project-root "$PROJECT_ROOT"
     exit $?
@@ -223,8 +242,10 @@ DRAFTEOF
     D_PASS=0; D_FAIL=0
     for QF in "$STATE_DIR/quality.jsonl" "$STATE_DIR/quality.archive.jsonl"; do
       [ -f "$QF" ] || continue
-      D_PASS=$((D_PASS + $(grep -E "$GATE_TYPES" "$QF" 2>/dev/null | grep -c '"status":"pass"')))
-      D_FAIL=$((D_FAIL + $(grep -E "$GATE_TYPES" "$QF" 2>/dev/null | grep -c '"status":"fail"')))
+      _DP=$(grep -E "$GATE_TYPES" "$QF" 2>/dev/null | grep -c '"status":"pass"' || true)
+      _DF=$(grep -E "$GATE_TYPES" "$QF" 2>/dev/null | grep -c '"status":"fail"' || true)
+      D_PASS=$((D_PASS + ${_DP:-0}))
+      D_FAIL=$((D_FAIL + ${_DF:-0}))
     done
     if [ "$D_PASS" -eq 0 ] && [ "$D_FAIL" -gt 0 ]; then
       echo "🔴 품질 게이트: pass 0 / fail ${D_FAIL} — 만년 빨간불 (게이트 설정이 프로젝트와 안 맞을 가능성. 신호가 늑대소년이 됨)"
