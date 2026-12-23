@@ -39,32 +39,47 @@ case "$CMD" in
     QUALITY_FAIL=0
     if [ -f "$STATE_DIR/quality.jsonl" ]; then
       # grep -c는 0 매치여도 "0"을 출력하고 exit 1 — `|| echo 0`을 붙이면 0이 두 줄 되는 함정
-      QUALITY_COUNT=$(grep -cE "$GATE_TYPES" "$STATE_DIR/quality.jsonl" 2>/dev/null); QUALITY_COUNT=${QUALITY_COUNT:-0}
-      QUALITY_PASS=$(grep -E "$GATE_TYPES" "$STATE_DIR/quality.jsonl" 2>/dev/null | grep -c '"status":"pass"')
-      QUALITY_WARN=$(grep -E "$GATE_TYPES" "$STATE_DIR/quality.jsonl" 2>/dev/null | grep -c '"status":"warn"')
-      QUALITY_FAIL=$(grep -E "$GATE_TYPES" "$STATE_DIR/quality.jsonl" 2>/dev/null | grep -c '"status":"fail"')
+      QUALITY_COUNT=$(grep -cE "$GATE_TYPES" "$STATE_DIR/quality.jsonl" 2>/dev/null || true); QUALITY_COUNT=${QUALITY_COUNT:-0}
+      QUALITY_PASS=$(grep -E "$GATE_TYPES" "$STATE_DIR/quality.jsonl" 2>/dev/null | grep -c '"status":"pass"' || true); QUALITY_PASS=${QUALITY_PASS:-0}
+      QUALITY_WARN=$(grep -E "$GATE_TYPES" "$STATE_DIR/quality.jsonl" 2>/dev/null | grep -c '"status":"warn"' || true); QUALITY_WARN=${QUALITY_WARN:-0}
+      QUALITY_FAIL=$(grep -E "$GATE_TYPES" "$STATE_DIR/quality.jsonl" 2>/dev/null | grep -c '"status":"fail"' || true); QUALITY_FAIL=${QUALITY_FAIL:-0}
     fi
 
     # Whetstone 초안 대기 수 (state-schema §7)
     WHET_DRAFTS=0
     if [ -d "$STATE_DIR/whetstone" ]; then
-      WHET_DRAFTS=$(grep -l '^status: draft' "$STATE_DIR"/whetstone/*.md 2>/dev/null | wc -l | tr -d ' ')
+      WHET_DRAFTS=$(grep -l '^status: draft' "$STATE_DIR"/whetstone/*.md 2>/dev/null | wc -l | tr -d ' ' || true)
+      WHET_DRAFTS=${WHET_DRAFTS:-0}
     fi
 
     NOTEPAD_LINES=0
     [ -f "$STATE_DIR/notepad.md" ] && NOTEPAD_LINES=$(wc -l < "$STATE_DIR/notepad.md" | tr -d ' ')
 
     DECISIONS_COUNT=0
-    [ -f "$STATE_DIR/decisions.md" ] && DECISIONS_COUNT=$(grep -c '^## ' "$STATE_DIR/decisions.md" 2>/dev/null || echo 0)
+    if [ -f "$STATE_DIR/decisions.md" ]; then
+      DECISIONS_COUNT=$(grep -c '^## ' "$STATE_DIR/decisions.md" 2>/dev/null || true)
+      DECISIONS_COUNT=${DECISIONS_COUNT:-0}
+    fi
 
     USAGE_TOTAL=0
     [ -f "$USAGE_LOG" ] && USAGE_TOTAL=$(wc -l < "$USAGE_LOG" | tr -d ' ')
 
     # 실시간 라우팅 스냅샷 (v1-ADDITIVE — event-schema.md §1 HYBRID transport)
-    # route.json 없거나 jq 없거나 파싱 불가면 null — 소비자(parse-forge)는 미지 필드 무시
+    # route.json 없거나 파싱 불가면 null — 소비자(parse-forge)는 미지 필드 무시
     ROUTE="null"
-    if [ -f "$STATE_DIR/route.json" ] && command -v jq >/dev/null 2>&1; then
-      ROUTE=$(jq -c . "$STATE_DIR/route.json" 2>/dev/null) || ROUTE="null"
+    if [ -f "$STATE_DIR/route.json" ]; then
+      if command -v jq >/dev/null 2>&1; then
+        ROUTE=$(jq -c . "$STATE_DIR/route.json" 2>/dev/null) || ROUTE="null"
+      elif command -v python3 >/dev/null 2>&1; then
+        ROUTE=$(python3 -B -c '
+import json, sys
+try:
+    with open(sys.argv[1], "r", encoding="utf-8") as f:
+        print(json.dumps(json.load(f), ensure_ascii=False, separators=(",", ":")))
+except Exception:
+    print("null")
+' "$STATE_DIR/route.json" 2>/dev/null) || ROUTE="null"
+      fi
       [ -z "$ROUTE" ] && ROUTE="null"
     fi
 
@@ -72,16 +87,19 @@ case "$CMD" in
     VERSION=$(grep -o '"version": *"[^"]*"' "${CLAUDE_PLUGIN_ROOT:-$(dirname "$0")/..}/.claude-plugin/plugin.json" 2>/dev/null | head -1 | grep -o '"[^"]*"$' | tr -d '"')
 
     if [ "$FORMAT" = "json" ]; then
+      json_esc() {
+        printf '%s' "$1" | tr -d '\r\n' | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e $'s/\t/\\\\t/g'
+      }
       # Schema v1 준수 — state-schema.md 참조
       cat <<JSON
 {
   "schema_version": "1",
-  "plugin_version": "${VERSION:-unknown}",
-  "project": "$(basename "$PROJECT_ROOT")",
+  "plugin_version": "$(json_esc "${VERSION:-unknown}")",
+  "project": "$(json_esc "$(basename "$PROJECT_ROOT")")",
   "state": {
     "reflect_active": $REFLECT_ACTIVE,
-    "reflect_timestamp": "$REFLECT_TS",
-    "reflect_blocks": "$REFLECT_BLOCKS",
+    "reflect_timestamp": "$(json_esc "$REFLECT_TS")",
+    "reflect_blocks": "$(json_esc "$REFLECT_BLOCKS")",
     "quality_events": $QUALITY_COUNT,
     "quality_pass": $QUALITY_PASS,
     "quality_warn": $QUALITY_WARN,
@@ -125,30 +143,102 @@ JSON
     # stdin으로 부분 JSON을 받아 기존 route.json과 DEEP-MERGE 후 원자적 덮어쓰기(mv).
     # merge 의미론: producer마다 자기 필드만 보내면 됨 — quality-gate의 last_gate와
     # /start의 complexity가 서로를 지우지 않는다(클로버 방지). ts/producer는 매 emit 갱신.
+    # schema_version은 "1"만 허용 (v1-additive — event-schema.md §4).
     # 히스토리는 쌓지 않는다 — 누적 지표는 usage.jsonl/quality.jsonl 담당.
-    if ! command -v jq >/dev/null 2>&1; then
-      echo "emit-event: jq 필요 (brew install jq)" >&2; exit 1
-    fi
     INPUT=$(cat)
-    if ! echo "$INPUT" | jq -e 'type == "object"' >/dev/null 2>&1; then
-      echo "emit-event: stdin이 유효한 JSON 객체가 아님" >&2; exit 1
-    fi
+    NOW_TS=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+    merge_route_event() {
+      local tmp_file
+      mkdir -p "$STATE_DIR"
+      tmp_file=$(mktemp "$STATE_DIR/.route.json.tmp.XXXXXX" 2>/dev/null || echo "")
+      if [ -z "$tmp_file" ]; then
+        echo "emit-event: 임시 파일 생성 실패" >&2; return 1
+      fi
+      if command -v jq >/dev/null 2>&1; then
+        if ! printf '%s' "$INPUT" | jq -e 'type == "object"' >/dev/null 2>&1; then
+          rm -f "$tmp_file"
+          echo "emit-event: stdin이 유효한 JSON 객체가 아님" >&2; return 1
+        fi
+        if ! printf '%s' "$INPUT" | jq -e '(.schema_version // "1") == "1"' >/dev/null 2>&1; then
+          rm -f "$tmp_file"
+          echo "emit-event: schema_version은 \"1\"만 허용 (v1-additive)" >&2; return 1
+        fi
+        local existing='{}'
+        if [ -f "$STATE_DIR/route.json" ] && jq -e 'type == "object"' "$STATE_DIR/route.json" >/dev/null 2>&1; then
+          existing=$(cat "$STATE_DIR/route.json")
+        fi
+        if printf '%s\n%s\n' "$existing" "$INPUT" | jq -c -s --arg ts "$NOW_TS" \
+            '. as [$old, $new]
+             | ($old * $new)
+             | .ts = ($new.ts // $ts)
+             | .producer = ($new.producer // "bin/forge emit-event")
+             | .schema_version = "1"' \
+            > "$tmp_file" 2>/dev/null; then
+          mv "$tmp_file" "$STATE_DIR/route.json"
+        else
+          rm -f "$tmp_file"
+          echo "emit-event: 쓰기 실패" >&2; return 1
+        fi
+      elif command -v python3 >/dev/null 2>&1; then
+        if ! printf '%s' "$INPUT" | python3 -B -c '
+import json, os, sys
+route_path, now_ts, tmp_path = sys.argv[1], sys.argv[2], sys.argv[3]
+try:
+    new = json.load(sys.stdin)
+except Exception:
+    sys.stderr.write("emit-event: stdin이 유효한 JSON 객체가 아님\n")
+    sys.exit(1)
+if not isinstance(new, dict):
+    sys.stderr.write("emit-event: stdin이 유효한 JSON 객체가 아님\n")
+    sys.exit(1)
+sv = new.get("schema_version")
+if sv is not None and sv != "1":
+    sys.stderr.write("emit-event: schema_version은 \"1\"만 허용 (v1-additive)\n")
+    sys.exit(1)
+old = {}
+if os.path.isfile(route_path):
+    try:
+        with open(route_path, "r", encoding="utf-8") as f:
+            loaded = json.load(f)
+        if isinstance(loaded, dict):
+            old = loaded
+    except Exception:
+        old = {}
+def deep_merge(a, b):
+    out = dict(a)
+    for k, v in b.items():
+        if isinstance(v, dict) and isinstance(out.get(k), dict):
+            out[k] = deep_merge(out[k], v)
+        else:
+            out[k] = v
+    return out
+merged = deep_merge(old, new)
+merged["ts"] = new.get("ts") if new.get("ts") is not None else now_ts
+merged["producer"] = new.get("producer") if new.get("producer") is not None else "bin/forge emit-event"
+merged["schema_version"] = "1"
+with open(tmp_path, "w", encoding="utf-8", newline="\n") as f:
+    json.dump(merged, f, ensure_ascii=False, separators=(",", ":"))
+    f.write("\n")
+' "$STATE_DIR/route.json" "$NOW_TS" "$tmp_file"; then
+          rm -f "$tmp_file"
+          return 1
+        fi
+        mv "$tmp_file" "$STATE_DIR/route.json"
+      else
+        rm -f "$tmp_file"
+        echo "emit-event: jq 또는 python3 필요" >&2; return 1
+      fi
+    }
     mkdir -p "$STATE_DIR"
-    EXISTING='{}'
-    if [ -f "$STATE_DIR/route.json" ] && jq -e . "$STATE_DIR/route.json" >/dev/null 2>&1; then
-      EXISTING=$(cat "$STATE_DIR/route.json")
-    fi
-    if printf '%s\n%s\n' "$EXISTING" "$INPUT" | jq -c -s --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-        '. as [$old, $new]
-         | ($old * $new)
-         | .ts = ($new.ts // $ts)
-         | .producer = ($new.producer // "bin/forge emit-event")
-         | .schema_version //= "1"' \
-        > "$STATE_DIR/.route.json.tmp" 2>/dev/null; then
-      mv "$STATE_DIR/.route.json.tmp" "$STATE_DIR/route.json"
+    if command -v flock >/dev/null 2>&1; then
+      (
+        flock -x 9
+        merge_route_event
+      ) 9>"$STATE_DIR/.route.json.lock"
+      exit $?
     else
-      rm -f "$STATE_DIR/.route.json.tmp"
-      echo "emit-event: 쓰기 실패" >&2; exit 1
+      merge_route_event
+      exit $?
     fi
     ;;
 
@@ -248,8 +338,10 @@ DRAFTEOF
     D_PASS=0; D_FAIL=0
     for QF in "$STATE_DIR/quality.jsonl" "$STATE_DIR/quality.archive.jsonl"; do
       [ -f "$QF" ] || continue
-      D_PASS=$((D_PASS + $(grep -E "$GATE_TYPES" "$QF" 2>/dev/null | grep -c '"status":"pass"')))
-      D_FAIL=$((D_FAIL + $(grep -E "$GATE_TYPES" "$QF" 2>/dev/null | grep -c '"status":"fail"')))
+      _DP=$(grep -E "$GATE_TYPES" "$QF" 2>/dev/null | grep -c '"status":"pass"' || true)
+      _DF=$(grep -E "$GATE_TYPES" "$QF" 2>/dev/null | grep -c '"status":"fail"' || true)
+      D_PASS=$((D_PASS + ${_DP:-0}))
+      D_FAIL=$((D_FAIL + ${_DF:-0}))
     done
     if [ "$D_PASS" -eq 0 ] && [ "$D_FAIL" -gt 0 ]; then
       echo "🔴 품질 게이트: pass 0 / fail ${D_FAIL} — 만년 빨간불 (게이트 설정이 프로젝트와 안 맞을 가능성. 신호가 늑대소년이 됨)"

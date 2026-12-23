@@ -44,20 +44,36 @@ if [ -z "$CHANGED_FILES" ]; then
 fi
 
 HAS_FAILURE=false
+HAS_ERROR=false
+CHECKS_PASSED=0
 FAILED_BLOCKS=""
+ERROR_BLOCKS=""
+
+# JSON 이스케이프 헬퍼 (backslash, quote, tab, CR/LF)
+json_esc() {
+  printf '%s' "$1" | tr -d '\r\n' | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e $'s/\t/\\\\t/g'
+}
 
 # 출력 함수 (stderr + JSONL 동시)
 emit() {
   local type="$1" status="$2" detail="$3"
-  local ts
+  local ts esc_sid esc_detail line lock_file
   ts=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 
-  # JSONL append (관찰 가능성)
-  # 간단한 JSON 이스케이프 (backslash, quote, newline)
-  local esc_detail
-  esc_detail=$(printf '%s' "$detail" | sed 's/\\/\\\\/g; s/"/\\"/g' | tr -d '\n')
-  printf '{"ts":"%s","sid":"%s","type":"%s","status":"%s","detail":"%s"}\n' \
-    "$ts" "$SESSION_ID" "$type" "$status" "$esc_detail" >> "$JSONL_FILE"
+  # JSONL append (관찰 가능성) — flock 직렬화로 동시 쓰기/GC 경합 방지
+  esc_sid=$(json_esc "$SESSION_ID")
+  esc_detail=$(json_esc "$detail")
+  line=$(printf '{"ts":"%s","sid":"%s","type":"%s","status":"%s","detail":"%s"}\n' \
+    "$ts" "$esc_sid" "$type" "$status" "$esc_detail")
+  lock_file="$STATE_DIR/.quality.jsonl.lock"
+  if command -v flock >/dev/null 2>&1; then
+    (
+      flock -x 9
+      printf '%s\n' "$line" >> "$JSONL_FILE"
+    ) 9>"$lock_file" 2>/dev/null || printf '%s\n' "$line" >> "$JSONL_FILE"
+  else
+    printf '%s\n' "$line" >> "$JSONL_FILE"
+  fi
 
   # stderr 출력
   if [ "${FORGE_OUTPUT:-}" = "json" ]; then
@@ -75,7 +91,7 @@ emit() {
 emit_once() {
   local type="$1" status="$2" detail="$3"
   local esc
-  esc=$(printf '%s' "$detail" | sed 's/\\/\\\\/g; s/"/\\"/g' | tr -d '\n')
+  esc=$(json_esc "$detail")
   if [ -f "$JSONL_FILE" ] && tail -200 "$JSONL_FILE" 2>/dev/null | grep -qF "\"detail\":\"$esc\""; then
     return 0
   fi
@@ -109,25 +125,33 @@ if [ -x "$PROJECT_ROOT/node_modules/.bin/eslint" ]; then
     emit "eslint" "warn" "eslint config 미발견 — 스킵 (변경 파일 기준 워크스페이스 없음)"
   else
     ES_FAIL_WS=""
-    ES_RAN=0
+    ES_ERR_WS=""
+    ES_PASS_COUNT=0
     while IFS= read -r ws; do
       [ -z "$ws" ] && continue
       # 이 워크스페이스 아래의 변경 파일만 절대경로로 수집 (lintable 확장자)
-      if [ "$ws" = "." ]; then
-        WS_FILES=$(echo "$CHANGED_FILES" | grep -iE '\.(ts|tsx|js|jsx|mjs|cjs|vue|svelte)$' | sed "s|^|$PROJECT_ROOT/|" || true)
-      else
-        WS_FILES=$(while IFS= read -r f; do case "$f" in "$ws"/*) echo "$PROJECT_ROOT/$f";; esac; done <<< "$CHANGED_FILES" | grep -iE '\.(ts|tsx|js|jsx|mjs|cjs|vue|svelte)$' || true)
-      fi
-      [ -z "$WS_FILES" ] && continue
-      ES_RAN=1
+      WS_FILE_ARR=()
+      while IFS= read -r f; do
+        [ -z "$f" ] && continue
+        case "$f" in
+          *.ts|*.tsx|*.js|*.jsx|*.mjs|*.cjs|*.vue|*.svelte|*.TS|*.TSX|*.JS|*.JSX|*.MJS|*.CJS|*.VUE|*.SVELTE)
+            if [ "$ws" = "." ] || [ "${f#"$ws"/}" != "$f" ]; then
+              WS_FILE_ARR+=("$PROJECT_ROOT/$f")
+            fi
+            ;;
+        esac
+      done <<< "$CHANGED_FILES"
+      [ ${#WS_FILE_ARR[@]} -eq 0 ] && continue
       # exit code를 파이프 없이 정확히 캡처 (pipefail 의존 제거), 출력은 별도 절단
-      # shellcheck disable=SC2086
-      LINT_OUT=$(cd "$PROJECT_ROOT/$ws" && "$PROJECT_ROOT/node_modules/.bin/eslint" --quiet $WS_FILES 2>&1)
+      LINT_OUT=$(cd "$PROJECT_ROOT/$ws" && "$PROJECT_ROOT/node_modules/.bin/eslint" --quiet "${WS_FILE_ARR[@]}" 2>&1)
       LINT_EXIT=$?
-      if [ "$LINT_EXIT" -eq 1 ]; then
+      if [ "$LINT_EXIT" -eq 0 ]; then
+        ES_PASS_COUNT=$((ES_PASS_COUNT + 1))
+      elif [ "$LINT_EXIT" -eq 1 ]; then
         ES_FAIL_WS="${ES_FAIL_WS}${ws} "
         printf '%s\n' "$LINT_OUT" | head -20 >&2
-      elif [ "$LINT_EXIT" -ge 2 ]; then
+      else
+        ES_ERR_WS="${ES_ERR_WS}${ws} "
         emit "eslint" "warn" "eslint 설정 오류(exit ${LINT_EXIT}) @${ws} — 판정 스킵"
       fi
     done <<< "$ES_WORKSPACES"
@@ -135,8 +159,12 @@ if [ -x "$PROJECT_ROOT/node_modules/.bin/eslint" ]; then
       emit "eslint" "fail" "린트 오류: ${ES_FAIL_WS% }"
       HAS_FAILURE=true
       FAILED_BLOCKS="${FAILED_BLOCKS}eslint "
-    elif [ "$ES_RAN" -eq 1 ]; then
+    elif [ -n "$ES_ERR_WS" ]; then
+      HAS_ERROR=true
+      ERROR_BLOCKS="${ERROR_BLOCKS}eslint "
+    elif [ "$ES_PASS_COUNT" -gt 0 ]; then
       emit "eslint" "pass" ""
+      CHECKS_PASSED=$((CHECKS_PASSED + 1))
     fi
   fi
 fi
@@ -156,20 +184,25 @@ if [ -x "$PROJECT_ROOT/node_modules/.bin/tsc" ]; then
     emit "tsc" "warn" "tsconfig 미발견 — tsc 스킵 (변경 파일 기준 워크스페이스 없음)"
   else
     TSC_FAIL_PROJ=""
+    TSC_PASS_COUNT=0
     while IFS= read -r proj; do
       [ -z "$proj" ] && continue
-      TSC_OUT=$("$PROJECT_ROOT/node_modules/.bin/tsc" -p "$PROJECT_ROOT/$proj" --noEmit --pretty false 2>&1 | head -20)
-      if [ $? -ne 0 ]; then
+      TSC_OUT=$("$PROJECT_ROOT/node_modules/.bin/tsc" -p "$PROJECT_ROOT/$proj" --noEmit --pretty false 2>&1)
+      TSC_EXIT=$?
+      if [ "$TSC_EXIT" -ne 0 ]; then
         TSC_FAIL_PROJ="${TSC_FAIL_PROJ}${proj} "
-        echo "$TSC_OUT" >&2
+        printf '%s\n' "$TSC_OUT" | head -20 >&2
+      else
+        TSC_PASS_COUNT=$((TSC_PASS_COUNT + 1))
       fi
     done <<< "$TS_PROJECTS"
     if [ -n "$TSC_FAIL_PROJ" ]; then
       emit "tsc" "fail" "타입 에러: ${TSC_FAIL_PROJ% }"
       HAS_FAILURE=true
       FAILED_BLOCKS="${FAILED_BLOCKS}tsc "
-    else
+    elif [ "$TSC_PASS_COUNT" -gt 0 ]; then
       emit "tsc" "pass" ""
+      CHECKS_PASSED=$((CHECKS_PASSED + 1))
     fi
   fi
 fi
@@ -217,8 +250,10 @@ for f in $CHANGED_FILES; do
   for pdir in $POLICY_DIRS; do
     APP_DIR=$(dirname "$pdir")
     [ -x "$APP_DIR/scripts/policy-check.py" ] || continue
-    if echo "$f" | grep -q "${APP_DIR##$PROJECT_ROOT/}"; then
-      PC_OUT=$(POLICY_DIR="$pdir" python3 "$APP_DIR/scripts/policy-check.py" --match "$f" 2>/dev/null)
+    APP_REL="${APP_DIR#"$PROJECT_ROOT"}"
+    APP_REL="${APP_REL#/}"
+    if [ -z "$APP_REL" ] || [[ "$f" == "$APP_REL"/* ]]; then
+      PC_OUT=$(POLICY_DIR="$pdir" python3 -B "$APP_DIR/scripts/policy-check.py" --match "$f" 2>/dev/null)
       if [ $? -eq 0 ] && [ -n "$PC_OUT" ]; then
         TEST_FILES=$(echo "$PC_OUT" | grep "^TEST_FILES=" | sed 's/^TEST_FILES=//' | tr ' ' '\n' | sort -u)
         for tf in $TEST_FILES; do
@@ -229,7 +264,7 @@ for f in $CHANGED_FILES; do
             *)
               TC_RUN=$((TC_RUN + 1))
               TF_BASE=$(basename "$tf" | sed 's/\.test\..*$//;s/\.spec\..*$//')
-              (cd "$APP_DIR" && yarn test -- --testPathPattern="$TF_BASE" --silent 2>&1 | tail -3) >/dev/null
+              (cd "$APP_DIR" && yarn test -- --testPathPattern="$TF_BASE" --silent >/dev/null 2>&1)
               [ $? -ne 0 ] && TC_FAIL=$((TC_FAIL + 1))
               ;;
           esac
@@ -263,13 +298,13 @@ for f in $CHANGED_FILES; do
   fi
 done
 
-if [ $TC_RUN -gt 0 ]; then
-  emit "test-trigger" "pass" "실행: ${TC_RUN}개 TC"
-fi
-if [ $TC_FAIL -gt 0 ]; then
-  emit "test-trigger" "fail" "실패: ${TC_FAIL}개"
+if [ "$TC_FAIL" -gt 0 ]; then
+  emit "test-trigger" "fail" "실패: ${TC_FAIL}/${TC_RUN}개"
   HAS_FAILURE=true
   FAILED_BLOCKS="${FAILED_BLOCKS}test-trigger "
+elif [ "$TC_RUN" -gt 0 ]; then
+  emit "test-trigger" "pass" "실행: ${TC_RUN}개 TC"
+  CHECKS_PASSED=$((CHECKS_PASSED + 1))
 fi
 
 # ── 4. policy-sync-check (범용: 발견된 모든 .policy/) ──
@@ -320,7 +355,7 @@ if $HAS_FAILURE; then
     echo "$CHANGED_FILES" | sed 's/^/  - /'
     echo "---"
   } > "$FLAG_FILE"
-else
+elif ! $HAS_ERROR && [ "$CHECKS_PASSED" -gt 0 ]; then
   if [ -f "$FLAG_FILE" ]; then
     rm -f "$FLAG_FILE"
     emit "reflect" "pass" "REFLECT flag 해제 — 품질 검증 통과"
@@ -347,6 +382,10 @@ fi
 # ── 최근 게이트 결과 → route.json (HUD "이번 턴 검증" 표시) ──
 if [ "$HAS_FAILURE" = true ]; then
   emit_route "fail" "${FAILED_BLOCKS% }"
+elif [ "$HAS_ERROR" = true ]; then
+  emit_route "warn" "${ERROR_BLOCKS% }"
+elif [ "$CHECKS_PASSED" -eq 0 ]; then
+  emit_route "skipped" ""
 else
   emit_route "pass" ""
 fi
