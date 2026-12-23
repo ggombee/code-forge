@@ -12,8 +12,10 @@
 
 set -uo pipefail
 
+exec </dev/null  # 훅이 stdin을 끝까지 읽으므로 부른 쪽의 입력에 매달리지 않게 한다.
 REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-TMP_ROOT="$(mktemp -d)"
+# 상태 기록은 링크가 낀 경로를 거절한다. macOS의 임시 폴더는 링크라 실제 경로로 바꾼다.
+TMP_ROOT="$(cd "$(mktemp -d)" && pwd -P)"
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
 PASS=0
@@ -43,7 +45,7 @@ assert_eq() {
 
 assert_contains() {
   local desc="$1" haystack="$2" needle="$3"
-  if printf '%s' "$haystack" | grep -qF "$needle"; then
+  if grep -qF -- "$needle" <<< "$haystack"; then
     ok "$desc"
   else
     fail "$desc" "missing=[$needle] in=[$haystack]"
@@ -52,7 +54,7 @@ assert_contains() {
 
 assert_not_contains() {
   local desc="$1" haystack="$2" needle="$3"
-  if ! printf '%s' "$haystack" | grep -qF "$needle"; then
+  if ! grep -qF -- "$needle" <<< "$haystack"; then
     ok "$desc"
   else
     fail "$desc" "unexpected=[$needle] in=[$haystack]"
@@ -69,8 +71,8 @@ init_git_repo() {
 
 # Build temp plugin root (normalizes CRLF if present so suite runs cleanly on Windows checkouts)
 PLUGIN_DIR="$TMP_ROOT/plugin"
-mkdir -p "$PLUGIN_DIR/hooks" "$PLUGIN_DIR/bin" "$PLUGIN_DIR/.claude-plugin"
-for f in "$REPO_ROOT"/hooks/*.sh "$REPO_ROOT"/bin/forge; do
+mkdir -p "$PLUGIN_DIR/hooks" "$PLUGIN_DIR/lib" "$PLUGIN_DIR/bin" "$PLUGIN_DIR/.claude-plugin"
+for f in "$REPO_ROOT"/hooks/*.sh "$REPO_ROOT"/hooks/*.py "$REPO_ROOT"/lib/*.sh "$REPO_ROOT"/lib/*.py "$REPO_ROOT"/bin/forge; do
   rel="${f#"$REPO_ROOT"/}"
   tr -d '\r' < "$f" > "$PLUGIN_DIR/$rel"
   chmod +x "$PLUGIN_DIR/$rel"
@@ -219,33 +221,26 @@ assert_not_contains "(b4b) tsc exit 2 does not emit tsc pass" "$B4_LOG" '"type":
 assert_eq "(b4c) tsc exit 2 creates reflect.flag" "$([ -f "$P_B4/.claude/state/reflect.flag" ] && echo yes || echo no)" "yes"
 assert_eq "(b4d) tsc exit 2 route last_gate.status is fail" "$(json_field "$P_B4/.claude/state/route.json" "last_gate.status")" "fail"
 
-# (b5) test-trigger yarn failure (root .policy AND nested app/.policy) must NOT emit test-trigger:pass
+# (b5) a failing test selected by .policy must NOT emit test-trigger:pass
 P_B5="$TMP_ROOT/b5"
 init_git_repo "$P_B5"
-mkdir -p "$P_B5/.policy" "$P_B5/scripts" "$P_B5/src" "$P_B5/.claude/state" "$TMP_ROOT/bin_b5"
-printf '#!/bin/bash\necho "TEST_FILES=src/a.test.ts"\n' > "$P_B5/scripts/policy-check.py"
-chmod +x "$P_B5/scripts/policy-check.py"
-printf '#!/bin/bash\necho "FAIL" >&2\nexit 1\n' > "$TMP_ROOT/bin_b5/yarn"
-chmod +x "$TMP_ROOT/bin_b5/yarn"
-cat > "$TMP_ROOT/bin_b5/python3" <<'PYWRAP'
-#!/bin/bash
-if [ "$1" = "-B" ] && [ "${2:-}" != "-c" ] && [ -x "${2:-}" ]; then
-  exec "$2" "${@:3}"
-fi
-exec /usr/bin/python3 "$@"
-PYWRAP
-chmod +x "$TMP_ROOT/bin_b5/python3"
+mkdir -p "$P_B5/.policy" "$P_B5/scripts" "$P_B5/src" "$P_B5/node_modules/.bin" "$P_B5/.claude/state"
+echo 'print("TEST_FILES=src/a.test.ts")' > "$P_B5/scripts/policy-check.py"
+printf '#!/bin/bash\necho "FAIL" >&2\nexit 1\n' > "$P_B5/node_modules/.bin/jest"
+chmod +x "$P_B5/node_modules/.bin/jest"
+echo "test('a', () => {});" > "$P_B5/src/a.test.ts"
 echo "export const a = 1;" > "$P_B5/src/a.ts"
 git -C "$P_B5" add . && git -C "$P_B5" commit -q -m init
 echo "export const a = 2;" > "$P_B5/src/a.ts"
-(cd "$P_B5" && PATH="$TMP_ROOT/bin_b5:$PATH" CLAUDE_PLUGIN_ROOT="$PLUGIN_DIR" CLAUDE_SESSION_ID="b5" HOME="$TMP_ROOT/h_b5" bash "$PLUGIN_DIR/hooks/quality-gate.sh") 2>/dev/null
+(cd "$P_B5" && CLAUDE_PLUGIN_ROOT="$PLUGIN_DIR" CLAUDE_SESSION_ID="b5" HOME="$TMP_ROOT/h_b5" bash "$PLUGIN_DIR/hooks/quality-gate.sh") 2>/dev/null
 B5_LOG=$(cat "$P_B5/.claude/state/quality.jsonl" 2>/dev/null || true)
-assert_contains "(b5a) root .policy yarn failure emits test-trigger fail" "$B5_LOG" '"type":"test-trigger","status":"fail"'
-assert_not_contains "(b5b) root .policy yarn failure does not emit test-trigger pass" "$B5_LOG" '"type":"test-trigger","status":"pass"'
-assert_eq "(b5c) root .policy yarn failure creates reflect.flag" "$([ -f "$P_B5/.claude/state/reflect.flag" ] && echo yes || echo no)" "yes"
-assert_eq "(b5d) root .policy yarn failure route is fail" "$(json_field "$P_B5/.claude/state/route.json" "last_gate.status")" "fail"
+assert_contains "(b5a) .policy test failure emits test-trigger fail" "$B5_LOG" '"type":"test-trigger","status":"fail"'
+assert_not_contains "(b5b) .policy test failure does not emit test-trigger pass" "$B5_LOG" '"type":"test-trigger","status":"pass"'
+assert_eq "(b5c) .policy test failure creates reflect.flag" "$([ -f "$P_B5/.claude/state/reflect.flag" ] && echo yes || echo no)" "yes"
+assert_eq "(b5d) .policy test failure route is fail" "$(json_field "$P_B5/.claude/state/route.json" "last_gate.status")" "fail"
 
 # (b6) healthy eslint + tsc pass clears reflect.flag & sets route=pass
+# types.* files need no test of their own, so eslint and tsc are the whole check.
 P_B6="$TMP_ROOT/b6"
 init_git_repo "$P_B6"
 mkdir -p "$P_B6/node_modules/.bin" "$P_B6/.claude/state"
@@ -254,9 +249,9 @@ printf '#!/bin/bash\nexit 0\n' > "$P_B6/node_modules/.bin/tsc"
 chmod +x "$P_B6/node_modules/.bin/eslint" "$P_B6/node_modules/.bin/tsc"
 echo "export default [];" > "$P_B6/eslint.config.js"
 echo '{}' > "$P_B6/tsconfig.json"
-echo "const a = 1;" > "$P_B6/a.ts"
+echo "const a = 1;" > "$P_B6/types.ts"
 git -C "$P_B6" add . && git -C "$P_B6" commit -q -m init
-echo "const a = 2;" > "$P_B6/a.ts"
+echo "const a = 2;" > "$P_B6/types.ts"
 echo "timestamp: 2026-01-01T00:00:00Z" > "$P_B6/.claude/state/reflect.flag"
 (cd "$P_B6" && CLAUDE_PLUGIN_ROOT="$PLUGIN_DIR" CLAUDE_SESSION_ID='b6"quoted\tab' HOME="$TMP_ROOT/h_b6" bash "$PLUGIN_DIR/hooks/quality-gate.sh") 2>/dev/null
 B6_LOG=$(cat "$P_B6/.claude/state/quality.jsonl" 2>/dev/null || true)
@@ -293,8 +288,16 @@ mkdir -p "$P_C1/.claude/state/whetstone"
 echo "status: accepted" > "$P_C1/.claude/state/whetstone/2026-01-01-old.md"
 printf '## T-1\nphase: APPLY\n' > "$P_C1/.claude/state/progress.md"
 echo "OUTSIDE_SENTINEL" > "$P_C1/outside.jsonl"
-RECENT_TS="$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ)"
-OLD_TS="$(date -u -d '10 days ago' +%Y-%m-%dT%H:%M:%SZ)"
+# GNU date(-d)와 BSD date(-v)의 차이를 피한다.
+days_ago() {
+  python3 -B -c '
+import datetime, sys
+then = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=int(sys.argv[1]))
+print(then.strftime("%Y-%m-%dT%H:%M:%SZ"))
+' "$1"
+}
+RECENT_TS="$(days_ago 1)"
+OLD_TS="$(days_ago 10)"
 printf '{"ts":"2020-01-01T00:00:00Z","sid":"pre","type":"eslint","status":"pass","detail":"existing-arch"}\n' > "$P_C1/.claude/state/quality.archive.jsonl"
 {
   printf '{"ts":"%s","sid":"old","type":"eslint","status":"fail","detail":"old-row"}\n' "$OLD_TS"
@@ -474,9 +477,9 @@ printf '#!/bin/bash\nexit 0\n' > "$P_E1/node_modules/.bin/tsc"
 chmod +x "$P_E1/node_modules/.bin/eslint" "$P_E1/node_modules/.bin/tsc"
 echo "export default [];" > "$P_E1/eslint.config.js"
 echo '{}' > "$P_E1/tsconfig.json"
-echo "const a = 1;" > "$P_E1/a.ts"
+echo "const a = 1;" > "$P_E1/types.ts"
 git -C "$P_E1" add . && git -C "$P_E1" commit -q -m init
-echo "const a = 2;" > "$P_E1/a.ts"
+echo "const a = 2;" > "$P_E1/types.ts"
 
 for i in $(seq 1 12); do
   (cd "$P_E1" && CLAUDE_PLUGIN_ROOT="$PLUGIN_DIR" CLAUDE_SESSION_ID="conc-$i" HOME="$TMP_ROOT/h_e1_$i" bash "$PLUGIN_DIR/hooks/quality-gate.sh" 2>/dev/null) &
@@ -492,9 +495,9 @@ mkdir -p "$P_E2/node_modules/.bin" "$P_E2/.claude/state"
 printf '#!/bin/bash\nexit 0\n' > "$P_E2/node_modules/.bin/eslint"
 chmod +x "$P_E2/node_modules/.bin/eslint"
 echo "export default [];" > "$P_E2/eslint.config.js"
-echo "const a = 1;" > "$P_E2/a.ts"
+echo "const a = 1;" > "$P_E2/types.js"
 git -C "$P_E2" add . && git -C "$P_E2" commit -q -m init
-echo "const a = 2;" > "$P_E2/a.ts"
+echo "const a = 2;" > "$P_E2/types.js"
 {
   for i in $(seq 1 5); do
     printf '{"ts":"%s","sid":"old-%s","type":"eslint","status":"pass","detail":"old-%s"}\n' "$OLD_TS" "$i" "$i"

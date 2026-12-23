@@ -33,15 +33,36 @@ def merge(old, patch):
 
 
 @contextmanager
+def file_lock(path, timeout, dir_fd=None):
+    """Hold an exclusive flock without following links; never delete lock files."""
+    lock = os.open(str(path), os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600, dir_fd=dir_fd)
+    try:
+        info = os.fstat(lock)
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+            raise ValueError("unsafe lock file: " + str(path))
+        deadline = time.monotonic() + timeout
+        while True:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() >= deadline:
+                    raise TimeoutError("lock timeout: " + str(path))
+                time.sleep(0.01)
+        yield
+    finally:
+        os.close(lock)
+
+
+@contextmanager
 def locked_directory(root, parts, timeout=2):
-    """Open relative directories without following links; never delete lock files."""
+    """Open relative directories without following links and lock the last one."""
     root = Path(root)
     if not root.is_absolute() or root != root.resolve():
         raise ValueError("state root must be an absolute path without symlinks")
     if not parts or any(not p or p in {".", "..", ".git"} or "/" in p for p in parts):
         raise ValueError("invalid state directory")
     directory = os.open(str(root), os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-    lock = None
     try:
         for part in parts:
             try:
@@ -57,29 +78,18 @@ def locked_directory(root, parts, timeout=2):
                 pass
             else:
                 raise ValueError("state directory is a nested repository")
-        lock = os.open(".snapshot.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600, dir_fd=directory)
-        info = os.fstat(lock)
-        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
-            raise ValueError("unsafe snapshot lock")
-        deadline = time.monotonic() + timeout
-        while True:
-            try:
-                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                break
-            except BlockingIOError:
-                if time.monotonic() >= deadline:
-                    raise TimeoutError("snapshot lock timeout")
-                time.sleep(0.01)
-        yield directory
+        with file_lock(".snapshot.lock", timeout, dir_fd=directory):
+            yield directory
     finally:
-        if lock is not None:
-            os.close(lock)
         os.close(directory)
 
 
 def update_snapshot(root, parts, patch, timeout=2):
     """Each explicit relative scope has its own route snapshot and lock."""
     patch = decode(json.dumps(patch, allow_nan=False).encode())
+    # v1 is additive: readers stop at any other version (event-schema.md §4).
+    if patch.get("schema_version") not in (None, "1"):
+        raise ValueError('schema_version must be "1"')
     with locked_directory(root, parts, timeout) as directory:
         previous = {}
         try:
@@ -95,8 +105,7 @@ def update_snapshot(root, parts, patch, timeout=2):
         result = merge(previous, patch)
         result["ts"] = patch.get("ts") or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         result["producer"] = patch.get("producer") or "bin/forge emit-event"
-        if result.get("schema_version") is None:
-            result["schema_version"] = "1"
+        result["schema_version"] = "1"
         raw = (json.dumps(result, ensure_ascii=True, allow_nan=False, separators=(",", ":")) + "\n").encode()
         if len(raw) > MAX_BYTES:
             raise ValueError("merged snapshot exceeds size limit")

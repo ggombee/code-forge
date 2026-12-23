@@ -360,6 +360,20 @@ if [ -d "$WHET_DIR" ]; then
   fi
 fi
 
+# 잠금 파일을 쥔 채 명령을 돌린다. flock 명령이 없으면(macOS 기본) python3로 같은 잠금을 잡는다.
+# 잠금을 못 잡으면 건너뛴다 — 정리는 다음 세션 시작 때 다시 한다.
+with_state_lock() {
+  local lock_file="$1"; shift
+  [ -L "$lock_file" ] && return 0
+  (
+    if command -v flock >/dev/null 2>&1; then
+      flock -x 9
+    else
+      python3 -B -c 'import fcntl; fcntl.flock(9, fcntl.LOCK_EX)'
+    fi && "$@"
+  ) 2>/dev/null 9>>"$lock_file" || true
+}
+
 # quality.jsonl GC (7일 경과 엔트리 → archive 이동, 10MB 초과 시 앞쪽 절반 archive)
 # 계약: docs/contracts/state-schema.md §2
 # 2026-06-12 수리 2건:
@@ -411,14 +425,7 @@ run_quality_gc() {
   return 0
 }
 if [ -d "$STATE_DIR_GC" ] && [ ! -L "$STATE_DIR_GC" ] && [ -f "$JSONL_FILE" ]; then
-  if command -v flock >/dev/null 2>&1; then
-    (
-      flock -x 9
-      run_quality_gc
-    ) 9>"$STATE_DIR_GC/.quality.jsonl.lock" 2>/dev/null || true
-  else
-    run_quality_gc || true
-  fi
+  with_state_lock "$STATE_DIR_GC/.quality.jsonl.lock" run_quality_gc
 fi
 
 # progress-archive.md 무한 누적 방지 (F3, 2026-06-14 — HISTORY:868)
@@ -449,14 +456,7 @@ run_pa_gc() {
   return 0
 }
 if [ -d "$STATE_DIR_GC" ] && [ ! -L "$STATE_DIR_GC" ] && [ -f "$PA_FILE" ]; then
-  if command -v flock >/dev/null 2>&1; then
-    (
-      flock -x 9
-      run_pa_gc
-    ) 9>"$STATE_DIR_GC/.progress-archive.lock" 2>/dev/null || true
-  else
-    run_pa_gc || true
-  fi
+  with_state_lock "$STATE_DIR_GC/.progress-archive.lock" run_pa_gc
 fi
 
 # ─────────────────────────────────────────────
