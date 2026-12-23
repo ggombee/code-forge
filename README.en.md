@@ -22,10 +22,6 @@ claude plugin marketplace add https://github.com/ggombee/forge-market.git
 
 # 2. Install the plugin
 claude plugin install code-forge
-
-# 3. Set up your project
-claude
-> /setup
 ```
 
 ### Option 2: Local clone
@@ -33,7 +29,6 @@ claude
 ```bash
 git clone https://github.com/ggombee/code-forge.git
 claude --plugin-dir /path/to/code-forge
-> /setup
 ```
 
 Add an alias to avoid retyping every time:
@@ -42,47 +37,46 @@ Add an alias to avoid retyping every time:
 alias claude-forge='claude --plugin-dir /path/to/code-forge'
 ```
 
-### What `/setup` does
+### First run
 
-Reads `package.json`, auto-detects your stack, and generates a project-specific `CLAUDE.md` + `AGENTS.md`.
-Stack selection and feature toggles (Smith / Whetstone / Bellows on/off) are handled interactively.
+There is no separate setup step. The environment check of your first task (`/start` etc.) handles it:
 
-- `CLAUDE.md` — stack rules + module references (Claude Code)
-- `AGENTS.md` — core thinking model propagation (compatible with Codex CLI and other tools)
+1. Test, lint and type-check commands come from the repository's instructions (`AGENTS.md`, `CLAUDE.md`) and `package.json` / build config.
+2. Which checks count as required is proposed only when there is evidence, such as existing CI or test setup.
+3. Only what the repository cannot answer is asked.
+4. Per-app conventions (commands, conventions, no-go areas) go straight into that app folder's `AGENTS.md`. No generated docs.
 
 ---
 
 ## What it does
 
-### `/start feature.md` — from spec to PR in one command
+### `/start feature.md` — from a defect or feature to a PR
 
-Write requirements in a Markdown file. It runs analysis → design review → implementation → tests → lint → commit → PR, all in one flow.
-It asks you twice: "Implement this?" and "Commit?"
+New defect fixes and features: path-by-path preparation → implementation → real-caller verification → commit → PR. If your user or repository instructions restrict commits, pushes or PRs, those local rules win. `--plan-only` stops after preparation.
 
 ```
-/start feature.md              # full flow
+/start feature.md              # prepare → implement → verify → commit → PR
 /start feature.md --plan-only  # analysis and plan only
 /start "change button color"   # free text works too
 ```
 
-It judges complexity itself — skips exploration for LOW, runs a Plan agent first for HIGH.
+It judges complexity by uncertainty, shared contracts and risk, not by file count.
 Follow-ups like completion-validation and bug-fixing aren't separate skills; they're absorbed into rules and hooks (replacement mapping: [docs/CATALOG.md](docs/CATALOG.md)).
 
 ### `/handoff` — cut a session, continue later
 
-Instead of trusting auto-compact, it documents the context that lives only in the conversation (decisions, rationale, open questions) into `progress.md`, then copies a kickoff prompt for the next session to your clipboard. The next session picks it back up via session-init injection.
+It records decisions, rationale and progress in one active checkpoint whenever a decision lands or a stage ends, and hands off from that record when the context is full or you ask. "Hand off" opens a new session when the tool supports it, confirms it started, then closes the old one; otherwise it copies the prompt. When every item is done it calls `/cleanup`.
 
 ### Other key skills
 
 | Skill | What it does |
 |-------|-------------|
-| `/test` | Unified test entry point — routes to unit / E2E / setup automatically |
+| `/test` | Verify a prepared spec and run tests — routes to unit / E2E / setup automatically |
 | `/e2e` | Screen-level E2E automation (Playwright + autonomous run loop) |
 | `/debate` | Run a structured debate between models to decide direction |
 | `/research` | Fact-based structured research |
 | `/codex` | Pair programming with OpenAI Codex |
 | `/voice` | Voice input setup (local Whisper, hands-free) |
-| `/setup --profile` | Analyze project coding style → generate a profile |
 
 Full catalog: [docs/REFERENCE.md](docs/REFERENCE.md)
 
@@ -114,14 +108,14 @@ Routing policy (tier pin = cost control): [references/routing-policy.md](referen
 
 ---
 
-## Smith — the agent that builds agents
+## Smith — the agent that builds agents (Claude Code only)
 
 Agents are defined by splitting STATE (what the agent knows) and ACT (what the agent does), then compiled at build time.
 
 Project agents embed the thinking model (Blueprint) inline, so core rules work even without the plugin.
 
 ```
-/code-forge:smith-create-agent    # analyze project → auto-generate a custom agent (auto-triggered by setup)
+/code-forge:smith-create-agent    # analyze project → generate a custom agent (call it when you need it)
 /code-forge:smith-build           # manual build
 ```
 
@@ -129,7 +123,7 @@ Project agents embed the thinking model (Blueprint) inline, so core rules work e
 
 ## Stack modules
 
-`/setup` reads `package.json` and configures automatically. Or pick manually:
+Stack modules live in `modules/` and are read only when a task needs them. To pin modules for a project, list their paths in the app's `AGENTS.md`.
 
 | Category | Options |
 |---------|---------|
@@ -138,8 +132,6 @@ Project agents embed the thinking model (Blueprint) inline, so core rules work e
 | State | Jotai+TanStack, Zustand+TanStack, Redux RTK |
 | Styling | Emotion, Tailwind, Styled Components |
 | Testing | Jest, Vitest |
-
-Presets for quick setup: `standard` (Pages+Jotai+Emotion+Jest) or `modern-stack` (MUI+App+Zustand+Tailwind+Vitest)
 
 ---
 

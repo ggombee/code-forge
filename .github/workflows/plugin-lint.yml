@@ -24,6 +24,18 @@ jobs:
           scandir: bin/
           severity: warning
 
+      - name: ShellCheck runtime helpers
+        uses: ludeeus/action-shellcheck@2.0.0
+        with:
+          scandir: lib/
+          severity: warning
+
+      - name: ShellCheck contract tests
+        uses: ludeeus/action-shellcheck@2.0.0
+        with:
+          scandir: tests/
+          severity: warning
+
       - name: Validate JSON files
         run: |
           for f in .claude-plugin/plugin.json hooks/hooks.json templates/policy/*.json; do
@@ -49,6 +61,21 @@ jobs:
           done
           [ $ERRORS -eq 0 ] && echo "All SKILL.md frontmatter OK ($( ls -d skills/*/ | wc -l ) skills)"
           exit $ERRORS
+
+      - name: Check duplicate skill names
+        run: |
+          # 배포 묶음(추적 중인 모든 SKILL.md)에서 frontmatter name이 겹치면 실패 — 같은 스킬의 판이 갈라지지 않게
+          names=$(git ls-files -z -- '*SKILL.md' | xargs -0 -n1 awk 'NR==1 && $0!="---"{exit} NR>1 && /^---$/{exit} /^name:/{sub(/^name: */,""); print; exit}')
+          dupes=$(printf '%s\n' "$names" | sort | uniq -d)
+          if [ -n "$dupes" ]; then
+            echo "DUPLICATE skill names:"
+            for n in $dupes; do
+              echo "- $n:"
+              git ls-files -z -- '*SKILL.md' | xargs -0 grep -l "^name: *$n\$"
+            done
+            exit 1
+          fi
+          echo "No duplicate skill names ($(printf '%s\n' "$names" | grep -c .) SKILL.md)"
 
       - name: Check broken @references
         run: |
@@ -94,3 +121,18 @@ jobs:
           done
           [ $ERRORS -eq 0 ] && echo "All agent definitions OK ($(ls agents/*.md | wc -l) agents)"
           exit $ERRORS
+
+  runtime-safety:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-14]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check deployed Bash syntax
+        run: |
+          for script in hooks/*.sh lib/*.sh tests/contract/*.sh; do
+            /bin/bash -n "$script" || exit 1
+          done
+      - name: Runtime safety contracts
+        run: /bin/bash tests/contract/runtime-safety.sh

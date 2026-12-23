@@ -5,7 +5,7 @@
 
 ---
 
-## v4.0 폐지 스킬 (규칙/훅으로 흡수)
+## 폐지 스킬 (규칙/훅으로 흡수)
 
 | 폐지 | 대체 |
 |------|------|
@@ -13,6 +13,7 @@
 | `/quality` | hooks(lint-fix.sh + quality-gate.sh) 자동 실행 |
 | `/bug-fix` | `thinking-model.md` GROUND "버그 수정 시 2-3 옵션 제시" 규칙 |
 | `/refactor` | `thinking-model.md` GROUND "정책 보호 테스트 먼저" 규칙 |
+| `/setup` | 첫 작업의 환경 점검(README "첫 실행"). 앱별 약속은 그 앱 폴더의 `AGENTS.md`에 직접 작성 |
 
 ## 모듈 (17개)
 
@@ -24,11 +25,3 @@
 | State | `jotai-tanstack`, `zustand-tanstack`, `redux-rtk` |
 | Styling | `emotion`, `tailwind`, `styled-components` |
 | Testing | `jest`, `vitest` |
-
-## 프리셋
-
-| 프리셋 | 조합 |
-|--------|------|
-| `standard` | Pages Router + Jotai + Emotion + Jest |
-| `modern-stack` | MUI + App Router + Zustand + Tailwind + Vitest |
-| `backend-api` | Node.js Express + Jest |

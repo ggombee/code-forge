@@ -305,7 +305,7 @@ Codex/Self-Review 의견 반영 → 수정 → 재실행. **3회 실패 시 Stag
 3라운드 진행 → 합의 도출
 ```
 
-**Codex 있으면 cross-model debate, 없으면 self-debate.**
+**상대 모델은 `skills/debate/SKILL.md`의 "상대 모델 고르기"로 고른다. 고를 수 없으면 self-debate로 진행하고 결과에 "같은 모델"을 표시한다.**
 
 **합의 결과에 따른 분기:**
 

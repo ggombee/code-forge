@@ -4,7 +4,7 @@
 >
 > **게시 상태와 2026-11-07 반영 범위:** 기존 기획 문서 네 개는 `docs/agentops-platform-plan`의 `a2ecb128d9928e7645a345f5fccd14a35b1028ee`로 게시됐고 실제 원격 readback의 SHA 일치까지 확인됐다. 첫 실험 코드·회귀 테스트·실행 가이드와 기존 계획 상태 갱신을 같은 브랜치에 반영·commit/push하는 승인은 이미 받았으나 이번 호출은 네 문서의 실제 반영·내용 및 내부 링크 확인만 하며, 이번 추가 commit/push는 아직 하지 않았다. main·릴리스·제품 배포·추가 구현·기각 디자인 재개는 승인 범위에 포함되지 않는다. 이번 추가 반영을 이미 게시한 것으로 기록하지 않으며 최종 커밋 자신의 SHA를 본문에 넣지 않는다.
 
-> 전체 그림부터 보려면 **[서비스 한눈에 보기](../docs/agentops/README.md)** — 사용자 흐름·구성도·기존 CodeForge와의 관계·구현 순서.
+> 전체 그림부터 보려면 **[서비스 한눈에 보기](https://github.com/ggombee/code-forge/blob/e340c7fc246e0e0a25c402b4248fa8fdde326752/docs/agentops/README.md)** — 사용자 흐름·구성도·기존 CodeForge와의 관계·구현 순서.
 
 작성일: 2026-10-18 · 기존 본문 개정: 2026-10-25 · 정본 연결: 2026-11-05 · 결과 작업대 중심·TUI/원격 우선 선택·결정 상태 보완: 2026-11-07. 기존 개인화 코어·공통 기억 기반·Reflexion·어시스턴트와 실행 에이전트의 구분을 유지한다. 10월 개정과 11월 5일 후보 준비에서는 새 교차 모델 검수·제품 구현·배포를 수행하지 않았다. 이후 별도 승인된 G0b 첫 좁은 구현의 실제 검증은 §5에 연결하며 전체 gate·배포 완료와 구분한다.
 
@@ -43,7 +43,7 @@
 | [9월 리팩토링 정본](https://github.com/ggombee/code-forge/blob/3c856754f1d01d1b8cfe0557465b1ac906e81df8/docs/code-forge-refactoring-plan.md) | 9월 22일 결정 진행. 구현 저장소는 code-forge. 안전성·상태 수리·적재·프롬프트 평가 중심. Codex 전용 플러그인과 별도 엔진은 당시 범위 제외 | 안전성 수리와 평가 방법을 계승. 당시 범위 제외를 장기 금지로 해석하지 않음 |
 | [10월 AgentOps 문서 지도](https://github.com/ggombee/code-forge/blob/e05552cd35939dc7e5d50709dd0963c8c2abfe3e/docs/agentops/README.md) | 10월 16일 최신 커밋. 새 host-neutral core 모노레포, 기존 CodeForge의 adapter·policy pack 전환 명시 | 제품 목적과 저장소 분리 방향의 기준 |
 | [10월 제품·기술 설계](https://github.com/ggombee/code-forge/blob/e05552cd35939dc7e5d50709dd0963c8c2abfe3e/docs/agentops/11.codeforge-public-service-architecture-debate.md) | 측정→최소 변경→독립 검증→승인→반영. Claude/Codex·저비용 모델, capability·realm·예산 설계 | 새 코어의 상위 요구사항 |
-| [10월 무인 실행 설계](../docs/agentops/12.night-runner-reference-audit-and-design.md) | durable 원장, 재시작, 질문 분리, 준비와 실제 반영 분리 | 공개 가능한 합성 사례로 검증할 상태·권한·복구 수용 조건 |
+| [10월 무인 실행 설계](https://github.com/ggombee/code-forge/blob/e340c7fc246e0e0a25c402b4248fa8fdde326752/docs/agentops/12.night-runner-reference-audit-and-design.md) | durable 원장, 재시작, 질문 분리, 준비와 실제 반영 분리 | 공개 가능한 합성 사례로 검증할 상태·권한·복구 수용 조건 |
 | 저장소 밖 `workspace/plan/code-forge-final-upgrade-plan.md`, `code-forge-harness-upgrade-plan.md` | 2026-03-27의 하네스 강화·AGENTS 도입 계획 | 역사 자료. 당시 점수·개수·지원 정보는 현재 사실로 재사용하지 않음 |
 
 초기 조사 checkout의 `main` HEAD는 `1779c8a`였다. 당시 미커밋 코드·훅·스킬은 문서 커밋에 포함되지 않았다. 이번 통합은 원격 `docs/agentops-platform-plan`의 `e05552cd`와 원격 `main`의 `e9b9c1f`를 계획 브랜치에서 합친 `243eb1a`를 검수 기준으로 삼는다. 원본 작업트리의 미커밋 파일은 별도로 보존하며, 문서 통합을 구현 baseline 보존으로 계산하지 않는다.

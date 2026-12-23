@@ -71,26 +71,25 @@
 
 ## 스킬 (산출: `ls skills/*/SKILL.md | wc -l` — 2026-06-12 디스크 기준 재생성)
 
-> ⚠️ `/done` `/bug-fix` `/refactor` `/quality`는 **v4.0에서 폐지** — 규칙/훅으로 흡수됨. 대체 매핑은 [`docs/CATALOG.md`](CATALOG.md) 참조. 문서에 다시 추가하지 말 것.
+> ⚠️ `/done` `/bug-fix` `/refactor` `/quality`는 **v4.0에서 폐지**, `/setup`은 첫 작업의 환경 점검으로 대체 — 대체 매핑은 [`docs/CATALOG.md`](CATALOG.md) 참조. 문서에 다시 추가하지 말 것.
 
 ### 사용자 직접 호출
 
 | 스킬 | 용도 |
 |------|------|
-| `/start` | MD/Jira/텍스트 → 분석 → 구현 → 검증 → 커밋 → PR. `--auto` 비블로킹 |
-| `/handoff` | 세션 핸드오프 — 중요 맥락 → progress.md 갱신 + 킥오프 프롬프트 클립보드 복사 |
-| `/test` | 테스트 통합 진입점 (유닛/E2E/세팅 자동 라우팅) |
+| `/start` | 새 결함 수정·기능 구현: 경로별 준비 → 구현 → 실제 호출자 검증 → 커밋 → PR. 로컬 규칙이 있으면 따름. `--plan-only`는 준비만 |
+| `/handoff` | 결정이 났을 때와 단계가 끝났을 때 체크포인트 기록. "핸드오프해줘"는 새 세션을 열어 시작 확인 후 이전 세션 종료(못 하면 프롬프트 복사). 마감 때 윤문·정리 |
+| `/test` | 준비된 명세의 검증과 테스트 실행 (유닛/E2E/세팅 자동 라우팅) |
 | `/e2e` | 화면 단위 E2E 자동화 (Figma/코드 → Playwright → Forge Loop) |
 | `/setup-e2e` | Playwright E2E 환경 세팅 |
-| `/cleanup` | 산출물 정리 (design-refs, test-results, .claude/state) |
+| `/cleanup` | 작업 공간(워크트리·브랜치·핸드오프·tmp) 점검과 저장소 산출물(design-refs, 임시 계획) 정리. 지우기 전 종류별 승인, 미커밋·모르는 파일은 남김 |
 | `/generate-test` | BDD 시나리오 기반 테스트 생성 (`/test`가 위임) |
-| `/debate` | 교차 모델 토론 |
+| `/debate` | 교차 모델 토론 — 토론·교차검증·"어느 쪽이 나을까" 요청에만. 지금 호스트가 아닌 로그인된 다른 모델을 고르고, 못 고르면 묻는다 |
 | `/research` | 구조화된 리서치 |
-| `/setup` | 스택 감지 + CLAUDE.md + AGENTS.md 생성. `--profile`로 .candidate/profile.md 생성 |
 | `/codex` | Codex 페어 프로그래밍 |
 | `/voice` | Forge Voice — 손목 보호 음성 입력 셋업/관리 (`docs/voice-input.md`) |
-| `/smith-create-agent` | 프로젝트 분석 → Smith 에이전트 생성 (setup이 자동 호출) |
-| `/smith-build` | Smith 인스턴스 컴파일 → 플랫 .md |
+| `/smith-create-agent` | 프로젝트 분석 → Smith 에이전트 생성 (Claude Code 전용) |
+| `/smith-build` | Smith 인스턴스 컴파일 → 플랫 .md (Claude Code 전용) |
 | `/setup-channels` | Telegram/Discord Channels 셋업 (폰 원격 접근) |
 | `/forge-status` | 상태 대시보드 (REFLECT flag + quality + state) |
 
@@ -105,7 +104,7 @@
 | `/crawler` | Playwright 크롤링 설계 |
 | `/startup-validator` | 새 서비스 아이디어 검증 |
 
-폐지 스킬 / 모듈 17개 / 프리셋 → [`docs/CATALOG.md`](CATALOG.md)
+폐지 스킬 / 모듈 17개 → [`docs/CATALOG.md`](CATALOG.md)
 
 ---
 
@@ -146,9 +145,9 @@
 
 | 파일 | 역할 |
 |------|------|
-| `reflect.flag` | quality-gate 실패 시 다음 세션 ADAPT 강제 |
+| `reflect.flag` | 미해결 검사 실패의 재개 참고. 현재 검사 결과를 대신하지 않음 |
 | `quality.jsonl` | 검증 이벤트 로그 (외부 도구 소비) |
-| `progress.md` | 작업 이어가기 + 의사결정 누적 (`/start` append, `/handoff` 갱신, session-init 주입) |
+| `progress.md` | 별도 정본이 없을 때만 쓰는 기본 체크포인트. SessionStart는 `CURRENT`를 우선 읽음 |
 | `route.json` | (예정) 실시간 라우팅 스냅샷 — `event-schema.md` §1 HYBRID |
 | `notepad.md` | (옵션) 사용자 작업 메모 |
 | `decisions.md` | (옵션) 설계 결정 누적 |
@@ -169,7 +168,7 @@ $CLAUDE_PLUGIN_ROOT/bin/forge version
 | 규칙 | 적재 시점 | 핵심 |
 |------|---|------|
 | `rules/thinking-model.md` | **alwaysApply** | GROUND→APPLY→VERIFY→ADAPT 루프. 불변 제약 5가지. 가정 분류(A/B/C) |
-| `rules/candidate-profile.md` | **alwaysApply** | 코딩 프로필(.candidate/profile.md) 참조 + §3 소통 최소 보장선 + §5 커밋 컨벤션 |
+| `rules/candidate-profile.md` | path-scoped (소스 코드 확장자) — 코드 작업 때만 | 코딩 프로필(.candidate/profile.md) 참조 + §3 소통 최소 보장선 + §5 커밋 컨벤션 |
 | `rules/coding-standards.md` | path-scoped (`*.{ts,tsx,js,jsx}`) | 코딩 표준, 네이밍, 금지 패턴, import 순서 |
 | `rules/build-guide.md` | path-scoped (`*.{tsx,jsx}`) | React 패턴, Hook 규칙, TypeScript 패턴 |
 | `rules/review-guide.md` | 자동 주입 없음 — 리뷰 에이전트 5종이 @-include로 직접 로드 (2026-06-12 이중 적재 해소) | 설계 철학, 안티패턴, 성능 최적화 |

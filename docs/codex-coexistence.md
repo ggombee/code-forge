@@ -14,7 +14,7 @@
 | **Claude → Codex bridge** | 사용자가 공식 `codex-plugin-cc`를 직접 실행하거나 Claude가 CLI로 Codex 호출 | 두 경로 동작 |
 | **Codex native** | Codex가 code-forge의 skills, agents, hooks를 직접 로드 | 설계 단계 |
 
-`AGENTS.md`를 Codex가 읽는 것만으로 전체 지원이라고 부르지 않는다. 현재 `skills/`, `agents/`, `hooks/hooks.json`, `/setup`은 Claude 형식과 도구 이름에 묶여 있다.
+`AGENTS.md`를 Codex가 읽는 것만으로 전체 지원이라고 부르지 않는다. 현재 `skills/`, `agents/`, `hooks/hooks.json`은 Claude 형식과 도구 이름에 묶여 있다.
 
 ## 2. 현재 호환성
 
@@ -107,7 +107,7 @@ Codex payload ──┘
 
 ### Setup adapter
 
-장기적으로 `/setup`의 결정적 부분을 다음 CLI로 이동한다.
+장기적으로 첫 실행 점검(구 `/setup`)과 빌드의 결정적 부분을 다음 CLI로 이동한다.
 
 ```bash
 bin/forge setup --host auto

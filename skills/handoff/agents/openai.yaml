@@ -1,0 +1,7 @@
+interface:
+  display_name: "Handoff"
+  short_description: "결정·단계 종료 때 체크포인트를 기록하고, 그 기록으로 새 세션에 인계한다"
+  default_prompt: "$handoff로 기존 체크포인트를 찾아 결정·진행·다음 행동을 갱신하고, 새 세션을 열어 이어가게 해줘. 새 세션을 열 수 없으면 프롬프트를 복사해줘."
+
+policy:
+  allow_implicit_invocation: true

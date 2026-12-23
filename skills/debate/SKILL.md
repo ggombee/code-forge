@@ -1,6 +1,6 @@
 ---
 name: debate
-description: 교차 모델 토론. Agent Teams / Codex CLI / self-debate 모드 선택. 설계 결정, 아키텍처 선택 시 활용. "어느 쪽이 나을까", "설계 비교해줘", "토론시켜줘", "교차 검증해줘" 등의 요청에 사용.
+description: 교차 모델 토론. 지금 호스트가 아닌 로그인된 다른 모델과 최대 3라운드 토론해 권장 결정을 낸다. "토론시켜줘", "교차검증해줘", "어느 쪽이 나을까" 요청에만 사용. 일반 "검토"나 리뷰 요청에는 쓰지 않는다.
 category: analysis
 metadata:
   version: '2.0.0'
@@ -8,8 +8,8 @@ metadata:
 
 # Debate Skill
 
-> 중요 기술 결정 시 다각도 검증을 위한 교차 모델 토론 스킬.
-> 3가지 모드 중 환경에 맞는 방식을 자동 선택하여 최대 3라운드 진행 후 합의 도출.
+> 사용자가 토론·교차검증·"어느 쪽이 나을까"를 요청했을 때만 쓰는 교차 모델 토론 스킬.
+> 특정 CLI에 고정하지 않는다. 지금 호스트가 아닌 로그인된 다른 모델을 골라 최대 3라운드 진행 후 합의를 도출한다.
 
 ---
 
@@ -26,6 +26,14 @@ metadata:
 
 ## 모드 (3가지)
 
+### 상대 모델 고르기 (모든 모드 공통)
+
+1. 지금 세션을 돌리는 호스트와 모델을 확인한다.
+2. 이 장비에서 로그인돼 있고 비대화형(headless) 실행이 되는 다른 호스트를 찾는다. 예: Codex CLI(`codex exec -s read-only`), Claude Code, omp. 같은 도구라도 다른 모델이면 후보다. 다른 도구라도 같은 모델이면 후보가 아니다.
+3. 후보가 하나면 그 모델을 쓴다. 여럿이면 쟁점에 맞는 모델을 고르고 이유를 한 줄 남긴다.
+4. 후보가 없거나 로그인·모델을 확인할 수 없으면 진행하지 않고 사용자에게 묻는다. 같은 모델로 돌린 결과를 교차 모델 결과로 표시하지 않는다.
+5. 상대 모델에는 읽기 전용으로 필요한 맥락만 보낸다. 보낼 자료가 사용자·저장소 규칙에서 막힌 것이면 먼저 묻는다.
+
 ### Mode 1: agent-teams (최상위)
 
 Agent Teams로 팀원을 spawn하여 **실시간 병렬 토론**. Claude Max + `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1` 필요.
@@ -34,7 +42,7 @@ Agent Teams로 팀원을 spawn하여 **실시간 병렬 토론**. Claude Max + `
 TeamCreate("debate-team")
   → Agent("advocate", team_name="debate-team")   # 찬성
   → Agent("critic", team_name="debate-team")     # 반대/비평
-  → codex exec (Bash)                             # Codex 외부 관점
+  → 상대 모델 (Bash, headless)                     # 외부 관점
   ↓
 라운드 1~3: SendMessage로 팀원 간 공방
   ↓
@@ -49,7 +57,7 @@ TeamDelete("debate-team")
 |------|------|------|---------------|
 | advocate | 입장 A 지지, 근거 제시 | sonnet | `general-purpose` 또는 `code-forge:architect` |
 | critic | 입장 B 반론, 가혹한 비평 | sonnet | `code-forge:critic` |
-| codex | 외부 모델 관점 (Bash로 실행) | gpt-5.4 | Codex CLI |
+| 상대 모델 | 외부 모델 관점 (Bash로 실행) | 위 "상대 모델 고르기"로 고른 모델 | 해당 CLI |
 
 **팀 리더 역할 (Claude 본체):**
 - 주제 정의 및 입장 배분
@@ -58,12 +66,12 @@ TeamDelete("debate-team")
 
 ---
 
-### Mode 2: cross-model (Codex CLI)
+### Mode 2: cross-model (기본)
 
-Agent Teams 없이 Claude + Codex CLI headless 토론.
+Agent Teams 없이 지금 모델과 상대 모델의 1:1 headless 토론.
 
 ```text
-Claude (입장 A) ↔ Codex CLI (입장 B)
+지금 모델 (입장 A) ↔ 상대 모델 (입장 B)
   ↓
 라운드 1: 초기 주장
   ↓
@@ -74,7 +82,7 @@ Claude (입장 A) ↔ Codex CLI (입장 B)
 합의 도출
 ```
 
-**Codex CLI 실행:**
+**상대 모델 실행:** 고른 호스트의 비대화형·읽기 전용 실행을 쓴다. 예: Codex CLI라면
 
 ```bash
 codex exec -s read-only "{프롬프트}"
@@ -84,7 +92,7 @@ codex exec -s read-only "{프롬프트}"
 
 ### Mode 3: self-debate (폴백)
 
-Codex 미설정 시 Claude 내부 찬반 토론.
+사용자가 고른 경우에만 쓰는 같은 모델 내부 찬반 토론. 결과에 "같은 모델"임을 표시하고 교차 모델 결과로 세지 않는다.
 
 ```text
 Claude (입장 A: 지지) ↔ Claude (입장 B: 반론)
@@ -100,24 +108,14 @@ Claude (입장 A: 지지) ↔ Claude (입장 B: 반론)
 
 ## 모드 선택
 
-**사용자에게 먼저 묻는다.** 자동 선택하지 않는다.
+기본은 Mode 2다. "상대 모델 고르기"로 모델을 고르고 바로 진행한다. 고를 수 없으면 그때만 묻는다.
+
+**--mode 옵션이 있으면** 그 모드로 진행한다.
 
 ```text
-"토론 모드를 선택해주세요:
-
-1. agent-teams — Agent Teams로 팀원 병렬 토론 (Claude Max + 환경변수 필요)
-2. cross-model — Codex CLI와 1:1 토론 (Codex 설치 필요)
-3. self-debate — Claude 내부 찬반 토론 (별도 설정 불필요)
-
-또는 /debate --mode {모드명}으로 바로 시작할 수 있습니다."
-```
-
-**--mode 옵션이 있으면** 질문 없이 해당 모드로 즉시 진행.
-
-```text
-/debate --mode agent-teams  → Mode 1 즉시
-/debate --mode cross-model  → Mode 2 즉시
-/debate --mode self-debate  → Mode 3 즉시
+/debate --mode agent-teams  → Mode 1 (Claude Max + 환경변수 필요)
+/debate --mode cross-model  → Mode 2
+/debate --mode self-debate  → Mode 3
 ```
 
 **선택된 모드의 사전 조건 미충족 시** 안내 후 다른 모드 제안.
@@ -128,10 +126,11 @@ Claude (입장 A: 지지) ↔ Claude (입장 B: 반론)
 
 | 트리거 | 반응 |
 |--------|------|
-| "debate", "토론", "검토" | 스킬 활성화 |
-| 아키텍처 선택이 2개 이상 | 자동 제안 |
-| thinking-model GROUND (복잡도 L) | 자동 호출 |
-| thinking-model ADAPT (2회 실패) | 대안 탐색용 호출 |
+| "토론", "토론시켜줘", "debate" | 스킬 활성화 |
+| "교차검증", "교차 검증해줘" | 스킬 활성화 |
+| "어느 쪽이 나을까" | 스킬 활성화 |
+
+일반 "검토", 리뷰, 설계 분기점, 검증 실패에서는 자동으로 켜거나 제안하지 않는다.
 
 ---
 
@@ -182,7 +181,7 @@ $ARGUMENTS 있음 → 모드 선택 후 진행
   2. advocate 응답 수신
   3. 팀 리더 → SendMessage(to="critic", "다음 주장에 반론해줘: {advocate 주장}")
   4. critic 응답 수신
-  5. 팀 리더 → codex exec (Bash)로 Codex 외부 관점 수집
+  5. 팀 리더 → 상대 모델(Bash, headless)로 외부 관점 수집
   6. 다음 라운드에 이전 결과 전달
 ```
 
@@ -267,11 +266,7 @@ $ARGUMENTS 있음 → 모드 선택 후 진행
 
 ## thinking-model 연계
 
-| 상황 | 연계 방식 |
-|------|----------|
-| **GROUND (복잡도 L)** | 단순 분석으로 결론이 나지 않을 때 debate 호출 |
-| **ADAPT (2회 실패)** | 기존 접근 실패 시 debate로 대안 탐색 |
-| **설계 분기점** | 2개 이상 동등한 옵션 존재 시 자동 제안 |
+GROUND·ADAPT·설계 분기점에서 자동으로 호출하거나 제안하지 않는다. 사용자가 그 상황에서 토론·교차검증을 요청하면 그때 진행한다.
 
 ---
 
@@ -285,7 +280,7 @@ $ARGUMENTS 있음 → 모드 선택 후 진행
 **주제:** {토론 주제}
 **모드:** agent-teams / cross-model / self-debate
 **라운드:** {실행된 라운드 수}/3
-**참가자:** {참가 모델/에이전트 목록}
+**참가자:** {지금 호스트·모델, 상대 호스트·모델 — self-debate면 "같은 모델"}
 
 ### 토론 요약
 
@@ -317,7 +312,7 @@ $ARGUMENTS 있음 → 모드 선택 후 진행
 |------|------|
 | **3라운드 초과** | 무한 토론 방지 |
 | **합의 없이 종료** | 반드시 권장 결정 도출 |
-| **Codex 미설정 상태에서 cross-model 시도** | 폴백(self-debate) 사용 |
+| **상대 모델을 못 골랐는데 진행** | 사용자에게 묻는다. 같은 모델 결과를 교차 모델로 표시하지 않는다 |
 | **편향된 입장 A 우대** | 공정한 토론 원칙 |
 | **주제 없이 시작** | Phase 1 완료 후 진행 |
 

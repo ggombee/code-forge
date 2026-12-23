@@ -139,107 +139,11 @@ JSON
     ;;
 
   emit-event)
-    # 실시간 라우팅 스냅샷 갱신 — docs/contracts/event-schema.md §1 (HYBRID, latest-only)
-    # stdin으로 부분 JSON을 받아 기존 route.json과 DEEP-MERGE 후 원자적 덮어쓰기(mv).
-    # merge 의미론: producer마다 자기 필드만 보내면 됨 — quality-gate의 last_gate와
-    # /start의 complexity가 서로를 지우지 않는다(클로버 방지). ts/producer는 매 emit 갱신.
-    # schema_version은 "1"만 허용 (v1-additive — event-schema.md §4).
-    # 히스토리는 쌓지 않는다 — 누적 지표는 usage.jsonl/quality.jsonl 담당.
-    INPUT=$(cat)
-    NOW_TS=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-    merge_route_event() {
-      local tmp_file
-      mkdir -p "$STATE_DIR"
-      tmp_file=$(mktemp "$STATE_DIR/.route.json.tmp.XXXXXX" 2>/dev/null || echo "")
-      if [ -z "$tmp_file" ]; then
-        echo "emit-event: 임시 파일 생성 실패" >&2; return 1
-      fi
-      if command -v jq >/dev/null 2>&1; then
-        if ! printf '%s' "$INPUT" | jq -e 'type == "object"' >/dev/null 2>&1; then
-          rm -f "$tmp_file"
-          echo "emit-event: stdin이 유효한 JSON 객체가 아님" >&2; return 1
-        fi
-        if ! printf '%s' "$INPUT" | jq -e '(.schema_version // "1") == "1"' >/dev/null 2>&1; then
-          rm -f "$tmp_file"
-          echo "emit-event: schema_version은 \"1\"만 허용 (v1-additive)" >&2; return 1
-        fi
-        local existing='{}'
-        if [ -f "$STATE_DIR/route.json" ] && jq -e 'type == "object"' "$STATE_DIR/route.json" >/dev/null 2>&1; then
-          existing=$(cat "$STATE_DIR/route.json")
-        fi
-        if printf '%s\n%s\n' "$existing" "$INPUT" | jq -c -s --arg ts "$NOW_TS" \
-            '. as [$old, $new]
-             | ($old * $new)
-             | .ts = ($new.ts // $ts)
-             | .producer = ($new.producer // "bin/forge emit-event")
-             | .schema_version = "1"' \
-            > "$tmp_file" 2>/dev/null; then
-          mv "$tmp_file" "$STATE_DIR/route.json"
-        else
-          rm -f "$tmp_file"
-          echo "emit-event: 쓰기 실패" >&2; return 1
-        fi
-      elif command -v python3 >/dev/null 2>&1; then
-        if ! printf '%s' "$INPUT" | python3 -B -c '
-import json, os, sys
-route_path, now_ts, tmp_path = sys.argv[1], sys.argv[2], sys.argv[3]
-try:
-    new = json.load(sys.stdin)
-except Exception:
-    sys.stderr.write("emit-event: stdin이 유효한 JSON 객체가 아님\n")
-    sys.exit(1)
-if not isinstance(new, dict):
-    sys.stderr.write("emit-event: stdin이 유효한 JSON 객체가 아님\n")
-    sys.exit(1)
-sv = new.get("schema_version")
-if sv is not None and sv != "1":
-    sys.stderr.write("emit-event: schema_version은 \"1\"만 허용 (v1-additive)\n")
-    sys.exit(1)
-old = {}
-if os.path.isfile(route_path):
-    try:
-        with open(route_path, "r", encoding="utf-8") as f:
-            loaded = json.load(f)
-        if isinstance(loaded, dict):
-            old = loaded
-    except Exception:
-        old = {}
-def deep_merge(a, b):
-    out = dict(a)
-    for k, v in b.items():
-        if isinstance(v, dict) and isinstance(out.get(k), dict):
-            out[k] = deep_merge(out[k], v)
-        else:
-            out[k] = v
-    return out
-merged = deep_merge(old, new)
-merged["ts"] = new.get("ts") if new.get("ts") is not None else now_ts
-merged["producer"] = new.get("producer") if new.get("producer") is not None else "bin/forge emit-event"
-merged["schema_version"] = "1"
-with open(tmp_path, "w", encoding="utf-8", newline="\n") as f:
-    json.dump(merged, f, ensure_ascii=False, separators=(",", ":"))
-    f.write("\n")
-' "$STATE_DIR/route.json" "$NOW_TS" "$tmp_file"; then
-          rm -f "$tmp_file"
-          return 1
-        fi
-        mv "$tmp_file" "$STATE_DIR/route.json"
-      else
-        rm -f "$tmp_file"
-        echo "emit-event: jq 또는 python3 필요" >&2; return 1
-      fi
-    }
-    mkdir -p "$STATE_DIR"
-    if command -v flock >/dev/null 2>&1; then
-      (
-        flock -x 9
-        merge_route_event
-      ) 9>"$STATE_DIR/.route.json.lock"
-      exit $?
-    else
-      merge_route_event
-      exit $?
-    fi
+    # Preserve the v1 deep-merge contract, serialize read/merge/replace as one update.
+    # schema_version은 "1"만 받는다 (v1-additive — event-schema.md §4).
+    python3 -B "${CLAUDE_PLUGIN_ROOT:-$(dirname "$0")/..}/lib/state_io.py" \
+      --project-root "$PROJECT_ROOT"
+    exit $?
     ;;
 
   whet)
@@ -356,12 +260,12 @@ DRAFTEOF
     if [ -f "$LOCAL_MD" ]; then
       LOCAL_VER=$(grep -o 'version: *[0-9][0-9.]*' "$LOCAL_MD" | head -1 | grep -o '[0-9][0-9.]*' || echo "")
       if [ -n "$LOCAL_VER" ] && [ "$LOCAL_VER" != "${PLUGIN_VER:-}" ]; then
-        echo "🟡 버전 정합: 프로젝트 ${LOCAL_VER} vs 설치본 ${PLUGIN_VER:-?} — /setup 재실행 권장 (매 세션 버전 안내 뜨는 원인)"
+        echo "🟡 버전 정합: 프로젝트 ${LOCAL_VER} vs 설치본 ${PLUGIN_VER:-?} — 예전 /setup 기록. AGENTS.md·CLAUDE.md 안내를 확인한 뒤 .claude/code-forge.local.md를 지우면 매 세션 안내가 멈춤"
       else
         echo "✅ 버전 정합: ${LOCAL_VER:-?} == ${PLUGIN_VER:-?}"
       fi
     else
-      echo "⚪ 버전 정합: code-forge.local.md 없음 (/setup 미실행 프로젝트)"
+      echo "⚪ 버전 정합: code-forge.local.md 없음 (버전 기록 없는 프로젝트 — 정상)"
     fi
     # 4. flow 휴면
     if command -v flow >/dev/null 2>&1; then

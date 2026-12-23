@@ -11,8 +11,8 @@
 
 | 컴포넌트 | 상태 | layer | 책임 | 입력 | 출력 (다른 컴포넌트가 소비) |
 |---|---|---|---|---|---|
-| **code-forge** | 🟢 wired | UX (Claude Code 플러그인) | 자연어/슬래시 → 단계별 워크플로우. 에이전트/스킬 수는 디스크가 진실. | 사용자 발화, `/start`, `/test`, `/setup` | `.claude/state/quality.jsonl`, `route.json`(emit-event), `bin/forge status --json` |
-| **forge-glow** | 🟢 wired | observability (HUD) | 실시간 statusLine + Python rich TUI + tmux. 5-layer 데이터 (L1~L5). | stdin / transcript / `bin/forge` / OTel | statusLine 출력, `forge-glow-stats` TUI |
+| **code-forge** | 🟢 wired | UX (Claude Code 플러그인) | 자연어/슬래시 → 단계별 워크플로우. 에이전트/스킬 수는 디스크가 진실. | 사용자 발화, `/start`, `/test` | `.claude/state/quality.jsonl`, `route.json`(emit-event), `bin/forge status --json` |
+| **forge-glow** | 🟢 wired | observability (HUD) | 실시간 statusLine + Python rich TUI + tmux. 5-layer 데이터 (L1~L5). | stdin / transcript / Claude HUD(`forge-loop-hint hook-status`) · OMP HUD(`.live.json`) / `bin/forge status --json`(호환 표면) / OTel | statusLine 출력, `forge-glow-stats` TUI |
 | **flow-toolkit** | 📐 designed, opt-in | legacy execution / domain capability | 비즈니스 policy / TC / spec / retro. core 실행 권한 정책과 구분 | 명시 실행 또는 지원하는 source의 opt-in | `.policy/*.json`, legacy Flow state. 새 Work 원장과 dual-write 금지 |
 | **forge-hearth** | 📐 designed (미가동) | reporting (markdown dashboard) | 다중 프로젝트 progress 집계. tracker-agnostic. | `sources.json` v2 / `~/.forge-glow/workflow.json` | `dashboard.md` — 입력 데이터 미존재로 미가동. 통합 계획 P4에서 재평가 |
 | **새 core** | 📐 구현 전 | trust / execution | managed Work 원장·독립 검증·Inbox·반영/readback | WorkSpec·versioned pack·RepositoryProfile | Evidence·Receipt·versioned read model |
@@ -102,14 +102,17 @@ statusLine   Python TUI                tmux 하단바
 - **불변 필드**: `version: 2`, `trackers`, `projects[].id`, `projects[].path`
 - 이 config의 수동 item 상태는 검증 evidence가 아니다. 재채택 시 상태 정본은 core 또는 원래 tracker/progress에서 읽고, config에는 source·표시 설정만 둔다. realm별 config/output을 분리한다.
 
-### 3.2 `bin/forge status --json` — code-forge → forge-glow (L3 surface)
+### 3.2 `bin/forge status --json` 및 현재 `forge-glow` 소비 경로
 
-- **공급자**: `code-forge/bin/forge`
-- **소비자**: `forge-glow/hud/lib/parse-forge.sh`
+- **공급자**: `code-forge/bin/forge` (`bin/forge status --json`은 기존 소비자 호환 표면으로 유지)
+- **현재 실제 소비 경로**:
+  - **Claude HUD**: `forge-loop-hint hook-status`
+  - **OMP HUD**: `.live.json`
+  - (구 `forge-glow/hud/lib/parse-forge.sh`는 삭제됨)
 - **계약 문서**: `code-forge/docs/contracts/state-schema.md` (status v1 설명). 기계 검증 schema·fixture는 별도 완료 조건이다.
-- **불변 규칙**: forge-glow는 `.claude/state/*` 파일을 **직접 읽지 않는다**. 반드시 `bin/forge status --json` surface 경유.
+- **불변 규칙**: 외부 도구는 `.claude/state/*` 파일을 **직접 읽지 않는다**. `code-forge` 상태 조회 시 반드시 `bin/forge status --json` 호환 표면 또는 공식 hook/live 표면을 경유한다.
 - **이유**: state 파일 형식 변경 시 외부 소비자 깨짐 방지.
-- **현재 남은 결합**: Glow의 CLI 탐색은 Claude cache에 의존하고 usage 로그는 직접 파싱하는 경로가 남아 있다. 목표 계약 준수와 현 구현을 구분해 G1/G3에서 수리한다.
+- **현재 남은 결합**: Glow의 일부 보조 경로는 설치 위치·usage 로그 구조에 결합이 남아 있다. 목표 계약 준수와 현 구현을 구분해 G1/G3에서 수리한다.
 
 ### 3.3 `.policy/*.json` — flow-toolkit이 정의, code-forge skill이 호출 📐 designed (휴면)
 

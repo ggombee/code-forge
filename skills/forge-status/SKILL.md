@@ -170,7 +170,7 @@ Ack: 본문에 'ack: <이유>' 추가
 
 - `docs/contracts/state-schema.md` — `.claude/state/` 파일 포맷 계약
 - `/stats` — Bellows usage.jsonl 전용 집계 (다른 관점)
-- `/cleanup` — state 파일 정리
+- `/cleanup` — 작업 공간·저장소 산출물 정리 (state 파일은 대상 아님)
 - `forge-glow` — 실시간 statusLine HUD (회고는 /forge-status, 실시간은 glow)
 
 ---

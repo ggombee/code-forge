@@ -18,7 +18,6 @@ code-forge/
 ├── instructions/    # 멀티에이전트 협업 가이드
 ├── modules/         # 스택별 컨벤션 모듈
 ├── plugins/smith/   # Smith 빌드 시스템 (프로젝트 에이전트 소스)
-├── presets/         # 스택 프리셋
 ├── rules/           # 사고 모델 + 코딩 표준
 ├── skills/          # 스킬 커맨드 (/start, /handoff 등 — 목록은 REFERENCE.md)
 ├── CLAUDE.md        # 플러그인 메인 설명서 (포인터 중심)
@@ -29,8 +28,8 @@ code-forge/
 
 ## 설계 원칙
 
-이 플러그인을 수정/확장할 때 `docs/design-principles.md`를 반드시 참조한다.
-모든 변경은 설계 원칙에 위배되지 않아야 한다.
+구조를 바꿀 때(스킬·훅·에이전트 추가·삭제, 상태·이벤트 계약 변경, 디렉터리 구조 변경)만 `docs/design-principles.md`를 읽고, 그 원칙에 위배되지 않게 한다.
+문구 수정이나 기존 동작 안의 작은 변경에는 읽지 않는다.
 
 ---
 
@@ -43,7 +42,7 @@ code-forge/
 ### 프로젝트 전용 에이전트
 
 ```
-1. /code-forge:smith-create-agent → .agents/agents/ 에 생성 (STATE+ACT 조합, setup에서 자동 호출됨)
+1. /code-forge:smith-create-agent → .agents/agents/ 에 생성 (STATE+ACT 조합, Claude Code 전용)
 2. /code-forge:smith-build --project → .claude/agents/ 컴파일
 ```
 
@@ -68,9 +67,8 @@ Smith 빌드는 프로젝트 에이전트 전용. STATE/ACT 부품은 `plugins/s
 | `.claude/agents/` (프로젝트 컴파일 출력) 직접 수정 | smith-build 출력물 — 다음 컴파일 시 덮어씌워짐. 소스는 `.agents/agents/` |
 | `hooks/hooks.json` 수동 수정 후 검증 생략 | JSON 파싱 오류로 훅 전체 비활성화됨 |
 | `rules/` 파일 삭제 | alwaysApply/path-scoped 규칙 — 모든 에이전트 동작에 영향 |
-| `presets/` 스키마 변경 | `/setup` 스킬 파싱 오류 유발 |
 | 민감한 파일(.env, credentials) 커밋 | `write-guard.sh`가 Write를 차단하지만 직접 커밋은 차단 안 됨 |
-| 폐지 스킬(/done /bug-fix /refactor /quality)을 문서/표에 재추가 | v4.0에서 규칙·훅으로 흡수됨 — 대체 매핑은 `docs/CATALOG.md` |
+| 폐지 스킬(/done /bug-fix /refactor /quality /setup)을 문서/표에 재추가 | 규칙·훅·첫 작업 환경 점검으로 흡수됨 — 대체 매핑은 `docs/CATALOG.md` |
 | 에이전트/스킬 개수를 손으로 세서 문서에 박기 | 3중 불일치 사고(17/19/21, 2026-06-11 검출) 재발 방지 — 산출 명령 표기 |
 
 ---

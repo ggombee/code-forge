@@ -8,7 +8,7 @@
 
 1. [최신 상세 정본](imported/codeforge-final-plan-with-terminal-ux.md): 전체 설계·제품/사업 방향·실행 gate·검증 한계의 유일한 상세 정본.
 2. [기존 실행 계획](../plan/code-forge-final-improvement-plan-2026-10-18.md): 기존 유효 계획·호환 요구와 최신 결정 보완. 특히 §1의 검토 범위, §5의 디자인 상태, §6~7의 과거 단계 매핑을 확인한다.
-3. [문서 지도](agentops/README.md): 서비스 요약과 보조 설계 연결.
+3. [문서 지도](https://github.com/ggombee/code-forge/blob/e340c7fc246e0e0a25c402b4248fa8fdde326752/docs/agentops/README.md): 서비스 요약과 보조 설계 연결.
 
 ## 상태와 이번 승인 범위
 

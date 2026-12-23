@@ -87,12 +87,18 @@ GROUND에서 아래 축을 각각 `low | medium | high`로 판단한다.
 
 ## 6. 호스트 resolver
 
-| 공통 클래스 | Claude 어댑터 | Codex 어댑터 |
-|---|---|---|
-| FAST | 경량 티어(예: Haiku) | 설치 환경의 저지연 모델 |
-| BALANCED | 균형 티어(예: Sonnet) | 설치 환경의 균형 모델 |
-| DEEP | 심층 티어(예: Opus) | 설치 환경의 최상위 코딩 모델 |
-| effort | 하니스가 강제하지 못하면 advisory로 기록 | `model_reasoning_effort`로 명시 |
+| 공통 클래스 | Claude 어댑터 | Codex 어댑터 | Antigravity / 하이브리드 어댑터 |
+|---|---|---|---|
+| FAST | 경량 티어(예: Haiku) | 설치 환경의 저지연 모델 | `Gemini Neon (Low)` (스캐닝·기계적 점검) |
+| BALANCED | 균형 티어(예: Sonnet) | 설치 환경의 균형 모델 | `Gemini Neon (High / Medium)` (기능 구현·배선·리팩터링·테스트 보강) |
+| DEEP | 심층 티어(예: Opus) | 설치 환경의 최상위 코딩 모델 | `Gemini Carbon (High)` (초기 아키텍처 설계·계약 경계·병목/의존성 분리·최종 통합 판정) |
+| effort | 하니스가 강제하지 못하면 advisory로 기록 | `model_reasoning_effort`로 명시 | 호스트 모델 티어 및 추론 강도(`High / Medium / Low`)로 명시 |
+
+**Independent Critic / Cross-Model Debate (`codex exec -s read-only`)**:
+- `LOW`: 생략
+- `MEDIUM`: `gpt-6.2-sol (medium)` (단순 점검은 `gpt-6-luna (low)`)
+- `HIGH` · `CRITICAL`: `gpt-6.3-astra (high)`
+- 수렴 규칙: 최대 2~3라운드 내에 **`권고 1개 · 뒤집을 조건 · 판별 실험 1개`**로 즉시 수렴한다.
 
 - 실제 모델 ID는 어댑터 설정과 실행 로그에서만 관리한다. canonical 정책에 최신 버전·가격·폐기일을 적지 않는다.
 - Codex custom agent의 **목표 출력**은 `.codex/agents/*.toml`이고 Claude agent의 현재 출력은 `agents/*.md`다. Codex compiler가 배선되기 전에는 resolver를 advisory/design 상태로 표시한다.

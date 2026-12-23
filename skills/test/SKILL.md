@@ -1,11 +1,13 @@
 ---
 name: test
-description: 테스트 통합 진입점. 변경 파일을 분석하여 유닛/E2E/세팅을 자동 라우팅. "테스트 돌려줘", "TC 작성해줘", "테스트 추가해줘", "이 파일 테스트 해줘" 등의 요청에 사용.
+description: 준비된 명세의 검증과 테스트 실행 진입점. 변경 파일이나 명세의 기준을 분석해 유닛/E2E/세팅으로 라우팅한다. "테스트 돌려줘", "명세대로 검증해줘", "TC 작성해줘", "테스트 추가해줘", "이 파일 테스트 해줘" 등의 요청에 사용. 새 결함 수정과 기능 구현은 start가 맡는다.
 ---
 
 # /test — 통합 테스트 Facade
 
-테스트 관련 모든 작업의 **단일 진입점**. 변경 파일 패턴을 분석하여 적절한 하위 스킬로 자동 라우팅합니다.
+준비된 명세의 검증과 테스트 작업의 **단일 진입점**. 변경 파일 패턴이나 명세의 기준을 분석하여 적절한 하위 스킬로 자동 라우팅합니다. 새 결함 수정과 기능 구현은 `/start`가 맡습니다.
+
+**루프 위임**: 현재 작업 폴더에 활성 루프 작업이 있으면(`forge-loop-hint status`) 검증은 `loop` 스킬대로 `forge-loop verify`로 한다. 손으로 돌린 결과를 그 작업의 통과로 세지 않는다.
 
 **핵심 원칙**: 기존 스킬을 수정하지 않는 Facade 패턴. 실행은 `/generate-test`, `/e2e`, `/setup-test`, `/setup-e2e`에 위임.
 
@@ -22,7 +24,7 @@ description: 테스트 통합 진입점. 변경 파일을 분석하여 유닛/E2
 /test --setup-unit             → /setup-test만
 /test --setup-e2e              → /setup-e2e만
 /test --init                   → .policy/ 기반 전체 TC 일괄 생성
-/test --all                    → 전체 테스트 실행 (yarn test && yarn playwright test)
+/test --all                    → 저장소의 전체 테스트 명령 실행
 ```
 
 ---
@@ -37,7 +39,7 @@ description: 테스트 통합 진입점. 변경 파일을 분석하여 유닛/E2
   → Section "─── --init 모드" 로 진입
 
 --all
-  → yarn test && yarn playwright test 실행 후 종료
+  → 저장소 지침·package.json·빌드 설정에서 찾은 전체 테스트 명령 실행 후 종료 (못 찾으면 묻는다)
 
 --unit
   → /generate-test 워크플로우 직행
@@ -50,12 +52,15 @@ description: 테스트 통합 진입점. 변경 파일을 분석하여 유닛/E2
 
 ---
 
-## Step 2: 대상 파일 결정
+## Step 2: 대상 결정
 
 ```
+명세 인자(.md, 수용 조건 포함) → 수용 조건마다 확인할 동작·대상 파일·검사를 대응시킨다
 경로 인자 있음 → 해당 파일/디렉토리
 경로 인자 없음 → git diff --name-only + git diff --cached --name-only
 ```
+
+명세로 검증할 때는 수용 조건별 결과(통과·실패·미실행)와 근거(실행한 명령·출력 위치)를 보고한다. 기준을 바꾸거나 빼야 할 것 같으면 진행하지 않고 묻는다.
 
 ---
 
@@ -93,12 +98,13 @@ description: 테스트 통합 진입점. 변경 파일을 분석하여 유닛/E2
 | 플로우 | orders/list | /e2e Forge Loop |
 
 총 예상 TC: N개
-진행할까요? [Y/N]
 ```
+
+요청 범위 안의 로컬 테스트·시나리오면 위 계획을 알리고 바로 진행한다. 패키지 설치, 외부 호출, 대량 생성(`--init` 등), 명세 기준과 다른 시나리오가 포함될 때만 진행 여부를 묻는다.
 
 ---
 
-## Step 5: 승인 후 병렬 실행
+## Step 5: 병렬 실행
 
 독립적인 카테고리는 병렬 실행:
 
@@ -177,7 +183,7 @@ Task(subagent_type="testgen", prompt="targetPath: {파일}\nmode: create")
 /test --unit src/utils/date.ts   → 유닛 명시
 /test --setup                    → /setup-test + /setup-e2e
 /test --init                     → 전체 일괄 생성
-/test --all                      → yarn test && playwright test
+/test --all                      → 저장소의 전체 테스트 명령
 ```
 
 ---
@@ -197,7 +203,7 @@ Task(subagent_type="testgen", prompt="targetPath: {파일}\nmode: create")
 
 ## VERIFY와의 연동
 
-`thinking-model.md` VERIFY 체크리스트의 "(정책 변경 시) 테스트 작성?" 항목에서 `/test {파일}` 실행을 권장. 자동 호출은 하지 않음 (비용 통제).
+`thinking-model.md` VERIFY에서 기대 동작이 바뀌어 검사를 갱신해야 할 때 `/test {파일}`을 쓸 수 있다. 자동 호출은 하지 않음 (비용 통제).
 
 ---
 
