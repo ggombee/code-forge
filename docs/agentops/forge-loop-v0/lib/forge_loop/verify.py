@@ -214,6 +214,12 @@ def _git(base_dir: str, *args: str) -> Optional[bytes]:
     return done.stdout if done.returncode == 0 else None
 
 
+def worktree_root(base_dir: str) -> Optional[str]:
+    """같은 저장소의 연결 워크트리도 구별한다. Git 작업 폴더가 아니면 `None`."""
+    top = _git(base_dir, "rev-parse", "--show-toplevel")
+    return os.path.realpath(os.fsdecode(top.removesuffix(b"\n"))) if top else None
+
+
 def resolve_commit(base_dir: str, ref: str) -> Optional[str]:
     """사용자가 준 시점의 글을 커밋 번호로 바꾼다. 바꾸지 못하면 `None`(없는 시점, `-`로 시작하는 글, 저장소 아님).
 

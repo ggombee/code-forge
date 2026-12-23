@@ -803,11 +803,12 @@ forge-loop view <checkpoint|review|summary|report> <명세> [--profile <파일>]
 
 - `forge-loop link <작업> --role <역할> --path <경로>`: 브랜치가 아니면 절대 경로로 적는다.
 - `forge-loop step <작업> --event <사건> [--stage] [--note] [--skill] [--spec] [--entry] [--stages] [--screen]`: `plan`은 진입 방식의 기대 단계를 적는다(`flow.expected_stages`). `impl`은 명세·구현·검증·평가·게시, `test-only`는 검증·보고, `retro`는 증거·회고, `handoff`는 인계·재개 확인, `spec-revise`는 `--stages`로 영향받는 단계만. 화면 변경(`--screen`)이면 검증 앞에 화면 비교가 들어간다. 계획 기록이 없고 명세를 알면 `impl`을 기대한다. 마감(대조·요약·정리)은 단계가 아니다.
-- 다른 기록에서 읽히는 단계는 손으로 적지 않는다(`flow.derived_stages`). 명세 검사가 `ready`면 `spec`, 실행 기록이 있으면 `implement`, 끝 판정에 남은 이유가 따로 평가뿐이거나 없으면 `verify`, 끝 판정이 났으면 `review`, 게시 기록이 있으면 `publish`다. 손으로 남기는 것은 기본과 다른 계획, 건너뜀, 이탈·복귀, 대기·재개, 중단, 그리고 읽히지 않는 단계(`screen-compare`, `report` 등)의 종료다.
-- `forge-loop next <명세> [--json]`: 상태(`invalid`·`blocked`·`awaiting-approval`·`ready`·`running`·`verified`·`reviewed`·`published`·`confirmed`·`cancelled`), 기다리는 것, 기록된 차선·엔진, 핸드오프·건별 기록 경로, 남은 단계, 다음 행동. 다음 행동은 체크포인트의 「다음 한 단계」와 같은 계산이고, 풀리지 않은 대기·돌아오지 않은 이탈이 있으면 그것이 먼저다. 끝 판정이 나기 전에는 건너뛴 단계도 남은 단계에 나온다.
+- 다른 기록에서 읽히는 단계는 손으로 적지 않는다(`flow.derived_stages`). 명세 검사가 `ready`면 `spec`, 실행 기록이 있으면 `implement`, 끝 판정에 남은 이유가 따로 평가뿐이거나 없으면 `verify`, 게시 기록이 있으면 `publish`다. `review`는 끝 판정이 나고 현재 기준의 평가가 통과(`pass`)했을 때만 끝낸 단계로 센다. `step exit`로 평가 통과를 대신할 수 없다. 평가가 필수가 아니고 통과 기록도 없으면 `next`와 `close`에서 `review`를 기대 단계와 끝낸 단계 모두에서 뺀다. 손으로 남기는 것은 기본과 다른 계획, 건너뜀, 이탈·복귀, 대기·재개, 중단, 그리고 읽히지 않는 단계(`screen-compare`, `report` 등)의 종료다.
+- `forge-loop next <명세> [--json]`: 상태(`invalid`·`blocked`·`awaiting-approval`·`ready`·`running`·`verified`·`review-waived`·`reviewed`·`published`·`confirmed`·`cancelled`), 기다리는 것, 기록된 차선·엔진, 핸드오프·건별 기록 경로, 남은 단계, 다음 행동. 다음 행동은 체크포인트의 「다음 한 단계」와 같은 계산이고, 풀리지 않은 대기·돌아오지 않은 이탈이 있으면 그것이 먼저다. 끝 판정이 나기 전에는 건너뛴 단계도 남은 단계에 나온다.
 - `forge-loop close <작업> [--spec <명세>] [--json]`: 끝 판정, 기대 단계와 실제 기록, 건너뜀, 돌아오지 않은 이탈, 마찰 건수, 등록한 산출물, 마감 순서. 명세를 주지 않으면 명세 폴더의 `<작업 번호>.md`를 찾는다. 끝 판정이 났고 이상이 없으면 종료 0, 그 밖에는 2다(끝 판정이 아직이다, 명세를 찾지 못했다, 기록 없는 단계가 있다 등). 중단한 작업은 끝 판정 없이 닫는다. 명세의 작업 번호가 다르면 종료 3.
+  - `--profile`을 지정한 `close`가 성공하면 현재 워크트리의 활성 작업과 대조한다. 작업 번호, 프로필과 명세의 실제 경로가 모두 일치할 때만 `active.json`과 `stop-blocks.json`을 지운다. 마감에 실패하거나 일치하지 않으면 둘 다 그대로 둔다.
 
-상태를 정하는 법(`flow.state`). 중단 기록이 있으면 `cancelled`. 명세가 `draft`거나 풀리지 않은 `wait`가 있으면 `awaiting-approval`. 끝 판정이 아직이면, 남은 이유가 따로 평가뿐일 때 `verified`, 그 밖에는 실행이나 단계 진입이 있으면 `running`, 없으면 `ready`. 끝 판정이 났으면 게시 기록이 없을 때 `reviewed`, 있을 때 배포 뒤 확인이 남았으면 `published`, 아니면 `confirmed`.
+상태를 정하는 법(`flow.state`). 중단 기록이 있으면 `cancelled`. 명세가 `draft`거나 풀리지 않은 `wait`가 있으면 `awaiting-approval`. 끝 판정이 아직이면, 남은 이유가 따로 평가뿐일 때 `verified`, 그 밖에는 실행이나 단계 진입이 있으면 `running`, 없으면 `ready`. 끝 판정이 나고 게시 전이면 필수 여부와 관계없이 평가를 통과했을 때 `reviewed`, 평가가 필수가 아니어서 통과 없이 게시할 수 있을 때 `review-waived`다. 게시한 뒤에는 배포 뒤 확인이 남았으면 `published`, 아니면 `confirmed`다.
 
 이미 있던 것으로 채운 자리. 명세 승인 대기는 `spec lint`의 `draft`, 게시 전 관문은 `stats ready --before-deploy`(종료 2면 게시하지 않는다), 평가 뒤 바뀐 코드는 `review --code`와 증거 대조, 루프 밖 직접 확인의 편입은 `check`다. 새 상태 기계를 따로 두지 않았다.
 

@@ -1,4 +1,4 @@
-"""forge-loop-hint: 활성 작업이 있을 때만 개입하고, Stop은 같은 상태로 한 번만 붙잡는다."""
+"""작업 진입, 활성 작업 안내와 Stop 중복 방지."""
 import json
 import os
 import subprocess
@@ -48,6 +48,88 @@ class HintTest(unittest.TestCase):
         result = self.run_hint("activate", "--profile", "profile.json", "--spec", "spec.md", state="ready")
         self.assertEqual(result.returncode, 0, result.stderr.decode())
 
+    # tc: TC-2
+    def test_omp_consent_is_one_turn_and_workflow_only(self):
+        from pathlib import Path
+        root = Path(self.repo).resolve()
+        env = dict(os.environ, HOME=self.tmp.name)
+        env.pop('FORGE_LOOP_BIN', None)
+
+        def submit(prompt, session='one', event='prompt', role='user'):
+            data = dict(cwd=str(root), session_id=session, prompt=prompt, role=role)
+            result = subprocess.run([sys.executable, HINT, event, '--host', 'omp'], cwd=root,
+                env=env, input=json.dumps(data), capture_output=True, text=True, check=True)
+            return json.loads(result.stdout)['text']
+
+        submit('계산 기능 추가해줘')
+        marker = root / '.git/forge-loop/active.json'
+        active = json.loads(marker.read_text())
+        path = Path(active['spec'])
+        profile = Path(active['profile'])
+        profile_bytes = profile.read_bytes()
+        text = path.read_text().replace('분류 전 보수적 기본값', '새 계산 기능')
+        text = text.replace('- 승인: 대기', '- 승인: 대기\n- 승인 방식: 채팅 (일반)')
+        text = text.replace('\n## 사용자 시나리오',
+            '| AC-1 | 합계 | 합이 맞다 | 요청 | 기계 |\n\n## 사용자 시나리오')
+        text = text.replace('\n## 질문',
+            '| TC-1 | AC-1 | 합계 | 정상 | 단위 | python3 -m unittest | 구현 | 새로 만듦 | logic |\n\n## 질문')
+        path.write_text(text)
+        submit('응 진행해')
+        submit('명세 보여줘')
+        submit('승인', session='two')
+        submit('승인', event='pre-tool')
+        submit('승인', role='assistant')
+        submit('명세 보여줘')
+        submit('응 진행해 그리고 배포해')
+        submit('승인')
+        self.assertEqual(path.read_text(), text)
+        submit('명세 보여줘')
+        path.write_text(text + '\n')
+        submit('승인')
+        self.assertEqual(path.read_text(), text + '\n')
+        self.assertIn('전송', submit('명세 보여줘'))
+        self.assertIn(': ready', submit('응 진행해'))
+        self.assertEqual(profile.read_bytes(), profile_bytes)
+        path.write_text(text + '\n')
+        submit('응 진행해')
+        self.assertEqual(path.read_text(), text + '\n')
+
+    def test_concurrent_intake_has_one_unapproved_worktree_draft(self):
+        from pathlib import Path
+        from concurrent.futures import ThreadPoolExecutor
+        root = Path(self.repo).resolve()
+        child = root / "src"
+        child.mkdir()
+        env = os.environ.copy()
+        env.pop("FORGE_LOOP_BIN", None)
+
+        def submit(prompt):
+            result = subprocess.run([sys.executable, HINT, "prompt"], cwd=child, env=env,
+                                    input=json.dumps({"prompt": prompt}), text=True, capture_output=True, check=True)
+            return json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"]
+
+        with ThreadPoolExecutor(2) as pool:
+            replies = list(pool.map(submit, ["로그인 오류 고쳐줘", "결제 QA 진행해줘"]))
+        folder = root / ".git" / "forge-loop"
+        marker = json.loads((folder / "active.json").read_text())
+        self.assertEqual(list(folder.glob("W-*")), [folder / marker["work"]])
+        for reply in replies:
+            self.assertIn(f"작업 {marker['work']}: invalid", reply)
+        self.assertEqual(json.loads(Path(marker["profile"]).read_text())["root"], str(root))
+        self.assertIn("- 승인: 대기", Path(marker["spec"]).read_text())
+        self.assertIn(marker["work"], submit("Please implement pagination"))
+
+    def test_new_request_without_active_work(self):
+        for prompt in ("로그인 오류 고쳐줘", "결제 QA 진행해줘", "Please implement pagination"):
+            result = self.run_hint("prompt", payload={"prompt": prompt, "cwd": self.tmp.name})
+            self.assertIn("새 작업 제안", json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"])
+        for prompt in ("구현 방법 설명해줘", "수정하지 마", "문서 수정해줘", "can you fix it?", "> fix this"):
+            self.assertEqual(self.run_hint("prompt", payload={"prompt": prompt}).stdout, b"")
+        self.activate()
+        active = self.run_hint("prompt", payload={"prompt": "버그 수정해줘"}, state="running")
+        self.assertIn("W-1", active.stdout.decode())
+        self.assertNotIn("새 작업 제안", active.stdout.decode())
+
     def test_inactive_hooks_are_silent(self):
         for event in ("session-start", "prompt", "pre-compact", "stop"):
             result = self.run_hint(event, state="running")
@@ -74,11 +156,28 @@ class HintTest(unittest.TestCase):
             self.assertEqual(self.run_hint("stop", state=state).stdout, b"", state)
         self.assertEqual(self.run_hint("stop", state="running", payload={"stop_hook_active": True}).stdout, b"")
 
+    def test_review_waived_warns_about_freshness_without_blocking_stop(self):
+        self.activate()
+        start = self.run_hint("session-start", state="review-waived")
+        context = json.loads(start.stdout)["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("verify를 다시", context)
+        self.assertEqual(self.run_hint("stop", state="review-waived").stdout, b"")
+
     def test_confirmed_asks_for_close_with_freshness_warning(self):
         self.activate()
         reason = json.loads(self.run_hint("stop", state="confirmed").stdout)["reason"]
         self.assertIn("forge-loop close W-1", reason)
         self.assertIn("verify를 다시", reason)
+        self.assertIn("--spec", reason)
+        self.assertNotIn("forge-loop-hint deactivate", reason)
+
+    def test_manual_deactivate_still_clears_the_stop_history(self):
+        self.activate()
+        self.assertTrue(self.run_hint("stop", state="running").stdout)
+        self.assertEqual(self.run_hint("deactivate").returncode, 0)
+        self.assertEqual(self.run_hint("session-start", state="running").stdout, b"")
+        self.activate()
+        self.assertTrue(self.run_hint("stop", state="running").stdout)
 
     def test_unreadable_verdict_is_never_an_instruction(self):
         self.activate()

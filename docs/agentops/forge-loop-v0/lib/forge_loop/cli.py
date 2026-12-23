@@ -12,8 +12,8 @@ import shutil
 import sys
 from typing import Any, Callable, NamedTuple, NoReturn, Sequence
 
-from . import (__version__, flow, gate, grade, ledger, profile, recheck, runner, selection, spec, stats, verify,
-               views)
+from . import (__version__, activation, flow, gate, grade, ledger, profile, recheck, runner, selection, spec, stats,
+               verify, views)
 
 EXIT_OK = 0
 EXIT_FAIL = 1
@@ -463,6 +463,14 @@ def _cmd_overview(args: argparse.Namespace) -> int:
 
 def _cmd_verify(args: argparse.Namespace) -> int:
     context = _context(args.profile)
+    cwd = os.getcwd()
+    if cwd != context.base_dir:
+        worktree = verify.worktree_root(cwd)
+        if worktree and worktree != verify.worktree_root(context.base_dir):
+            raise _UsageError(
+                f"현재 워크트리({worktree})와 프로필의 root({context.base_dir})가 서로 다른 작업을 가리킨다. "
+                "검증할 워크트리에서 그곳을 가리키는 프로필로 verify를 다시 실행한다"
+            )
     loaded = _load_spec(args.spec)
     try:
         verify.empty_run_pattern(context.profile)
@@ -935,13 +943,21 @@ def _cmd_close(args: argparse.Namespace) -> int:
         ready = inputs["ready"]
         published = any(r.get("kind") == "publish" and r.get("work") == args.work for r in records)
         verdict = {"done": bool(ready.get("done")), "reasons": list(ready.get("reasons") or []),
+                   "review": ready["review"],
                    "derived": flow.derived_stages(inputs["spec_status"], ready, inputs["has_runs"], published)}
     data = flow.close_summary(args.work, records, verdict)
     if args.json:
         _dump(data)
     else:
         _out(flow.close_text(data))
-    return EXIT_OK if data["clean"] and not broken else EXIT_NOT_READY
+    if not data["clean"] or broken:
+        return EXIT_NOT_READY
+    if args.profile:
+        folder = activation.state_dir(os.getcwd())
+        if folder:
+            activation.deactivate(folder, {"work": args.work, "profile": os.path.realpath(args.profile),
+                                           "spec": os.path.realpath(spec_path)})
+    return EXIT_OK
 
 
 def _build_parser() -> _Parser:
