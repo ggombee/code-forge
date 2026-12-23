@@ -200,7 +200,7 @@ describe('compilePack', () => {
     });
 
     expect(result.packProfile).toBe('full');
-    expect(result.manifest.components.some((c) => c.id === 'skill:setup')).toBe(true);
+    expect(result.manifest.components.some((c) => c.id === 'skill:debate')).toBe(true);
     expect(result.manifest.components.some((c) => c.id === 'skill:voice')).toBe(true);
     for (const file of result.files) {
       expect(() => assertNoHardcodedCachePaths(file.content, file.path)).not.toThrow();

@@ -202,7 +202,7 @@ echo "timestamp: 2026-01-01T00:00:00Z" > "$P_B3/.claude/state/reflect.flag"
 B3_LOG=$(cat "$P_B3/.claude/state/quality.jsonl" 2>/dev/null || true)
 assert_not_contains "(b3a) missing tools does not emit reflect pass" "$B3_LOG" '"type":"reflect","status":"pass"'
 assert_eq "(b3b) missing tools preserves reflect.flag" "$([ -f "$P_B3/.claude/state/reflect.flag" ] && echo yes || echo no)" "yes"
-assert_eq "(b3c) missing tools route last_gate.status is skipped" "$(json_field "$P_B3/.claude/state/route.json" "last_gate.status")" "skipped"
+assert_eq "(b3c) missing tools route last_gate.status is warn" "$(json_field "$P_B3/.claude/state/route.json" "last_gate.status")" "warn"
 
 # (b4) tsc failing (>20 lines output) must emit tsc:fail & create reflect.flag
 P_B4="$TMP_ROOT/b4"
@@ -463,7 +463,7 @@ elif expr == ".wrapup_hint.ts // empty":
 JQWRAP
 chmod +x "$TMP_ROOT/bin_d11/jq"
 D11_OUT="$(cd "$P_D11" && PATH="$TMP_ROOT/bin_d11:$PATH" HOME="$TMP_ROOT/h_d11" bash "$PLUGIN_DIR/hooks/auto-flow-trigger.sh" <<< '{"prompt":"hello world test","session_id":"s11"}')"
-assert_contains "(d11) auto-flow-trigger C0 delivers wrapup_hint on Linux" "$D11_OUT" "progress 정리 또는 /handoff"
+assert_contains "(d11) auto-flow-trigger C0 delivers wrapup_hint on Linux" "$D11_OUT" "기존 활성 체크포인트를 확인하거나 /handoff"
 
 echo ""
 echo "=== (e) concurrent append safety to quality.jsonl ==="
