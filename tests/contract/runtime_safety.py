@@ -267,8 +267,9 @@ class RuntimeSafety(unittest.TestCase):
 
     def start_session(self):
         manifest = self.base / "plugin/.claude-plugin/plugin.json"
-        manifest.parent.mkdir(parents=True, exist_ok=True)
-        manifest.write_text('{"version":"1.0.0"}\n')
+        if not manifest.exists():  # Rewriting would empty the file under a session that is still reading it.
+            manifest.parent.mkdir(parents=True)
+            manifest.write_text('{"version":"1.0.0"}\n')
         return self.start_hook("session-init.sh", CLAUDE_PLUGIN_ROOT=str(self.base / "plugin"), CLAUDE_CWD=str(self.root))
 
     def quality_row(self, sid, days):
