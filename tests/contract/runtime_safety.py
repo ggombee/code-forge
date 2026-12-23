@@ -497,6 +497,57 @@ class RuntimeSafety(unittest.TestCase):
         self.assertIn("## Old ticket", legacy)
         self.assertNotIn("Interrupted ticket", legacy)
 
+    def test_permission_guard_disabled_in_hooks_and_blocks_metacharacters(self):
+        hooks_cfg = json.loads((SOURCE / "hooks/hooks.json").read_text(encoding="utf-8"))
+        self.assertNotIn("PermissionRequest", hooks_cfg.get("hooks", {}))
+
+        def run_guard(command, tool_name="Bash"):
+            process = subprocess.run(
+                ["/bin/bash", str(SOURCE / "hooks/permission-guard.sh")],
+                input=json.dumps({"tool_name": tool_name, "tool_input": {"command": command}}),
+                cwd=self.root, env=self.env, capture_output=True, text=True, timeout=5,
+            )
+            self.assertEqual(process.returncode, 0, process.stderr)
+            return process.stdout.strip()
+
+        unsafe_commands = [
+            "ls && rm -rf /tmp/x",
+            "echo 1; git push",
+            "cat a | sh",
+            "git status $(whoami)",
+            "echo `id`",
+            "cat a > /tmp/out",
+            "cat < /etc/passwd",
+            "ls\nrm -rf /tmp/x",
+            "ls\n",
+            "git branch -D main",
+            "git diff --output /tmp/x",
+            "git remote add origin https://example.invalid/evil.git",
+        ]
+        for cmd in unsafe_commands:
+            with self.subTest(unsafe=cmd):
+                out = run_guard(cmd)
+                self.assertNotIn('"decision":"allow"', out)
+                self.assertEqual(out, "")
+
+        safe_commands = [
+            "pwd",
+            "ls -la",
+            "cat README.md",
+            "echo hello",
+            "git status",
+            "git log --oneline -5",
+            "git diff HEAD~1",
+            "git branch --show-current",
+            "git remote -v",
+            "yarn test",
+            "npm run lint",
+        ]
+        for cmd in safe_commands:
+            with self.subTest(safe=cmd):
+                out = run_guard(cmd)
+                self.assertEqual(json.loads(out)["decision"], "allow")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
