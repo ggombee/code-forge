@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>CodeForge · 부탁은 한 번. 만드는 일부터 확인까지.</title>
+<style>
+:root{--bg:#fff;--wash:#f7f9fc;--ink:#191f28;--muted:#566477;--line:#e5eaf1;--blue:#3182f6;--deep:#175cc4;--tint:#edf4ff;--ceramic:#b9d2f3;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;color:var(--ink);background:var(--bg);font-synthesis:none}
+*{box-sizing:border-box}body{margin:0}h1,h2,h3,h4,p{margin:0}h1,h2,h3,h4{word-break:keep-all}p{line-height:1.7}button,input{font:inherit}button{min-height:44px;padding:10px 15px;background:var(--tint);color:var(--deep);border:0;border-radius:8px;cursor:pointer;font-size:13px;font-weight:650}button:hover{background:#dceaff}button:disabled{opacity:.5;cursor:default}button.danger{background:var(--wash);color:#a33345}button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--blue);outline-offset:4px}a{color:var(--deep)}[hidden]{display:none!important}.wrap{width:min(1240px,calc(100% - 72px));margin-inline:auto}.topbar{height:76px;display:flex;align-items:center;justify-content:space-between;gap:16px;border-bottom:1px solid var(--line)}.brand{font-size:22px;font-weight:800;letter-spacing:-.8px}.brand b{color:var(--blue)}.badge{display:inline-flex;align-items:center;gap:7px;font-size:11px;font-weight:600;color:var(--deep);line-height:1.5}.badge:before{content:"";width:6px;height:6px;background:var(--blue);border-radius:50%;flex-shrink:0}.hero{padding:90px 0 80px;max-width:860px}.hero h1{font-size:clamp(36px,4.8vw,64px);line-height:1.22;letter-spacing:-2.8px}.hero .definition{font-size:18px;margin-top:28px;max-width:700px}.hero .description{font-size:16px;color:var(--muted);max-width:650px;margin-top:14px}.scroll-hint{display:inline-block;margin-top:32px;font-size:14px;text-decoration:none}.scroll-hint span{margin-left:8px}.story{position:relative;display:block;scroll-margin-top:24px}.chapters{grid-column:1;grid-row:1;min-width:0}.chapter{position:relative;padding:90px 0 130px;border-top:1px solid var(--line)}.chapter-number{font-size:12px;font-weight:700;color:var(--deep);margin-bottom:18px;font-variant-numeric:tabular-nums}.chapter h2{font-size:clamp(27px,2.7vw,37px);line-height:1.35;letter-spacing:-1.3px}.chapter .lead{font-size:15px;color:var(--muted);margin-top:22px;word-break:keep-all}.benefit{font-size:15px;font-weight:600;margin-top:25px;line-height:1.8}.chapter.is-active .chapter-number{color:var(--blue)}.beat{padding:50px 0 0}.beat h3{font-size:17px;margin-bottom:8px}.beat p{font-size:14px;color:var(--muted)}.app{grid-column:2;grid-row:1;position:sticky;top:22px;align-self:start;background:var(--bg);border:1px solid var(--line);border-radius:16px;overflow:hidden;display:none;min-width:0}.appbar{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px 22px;border-bottom:1px solid var(--line);min-height:64px}.appbar strong{font-size:16px}.appbar .badge{font-size:10px}.screen{padding:22px;min-height:480px}.scene{min-width:0}.scene-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:16px}.scene-top h3{font-size:14px}.state{color:var(--deep);font-size:11px;font-weight:650}.main-view{min-height:235px}.chat{font-size:14px}.message{margin-bottom:16px;overflow-wrap:anywhere}.speaker{display:block;color:var(--muted);font-size:11px;font-weight:650;margin-bottom:6px}.user p{padding:14px 16px;background:var(--tint);border-radius:12px 12px 3px 12px}.assistant p{padding:0 3px}.assistant .speaker{color:var(--deep)}.compact-chat{font-size:12px;margin-bottom:12px;padding-bottom:12px;border-bottom:1px solid var(--line);line-height:1.7}.compact-chat b{color:var(--deep)}.result{min-width:0}.outline{padding:16px 0}.outline h4{font-size:22px;margin-bottom:18px}.outline ol{margin:0;padding-left:20px;display:grid;gap:12px;font-size:14px}.note{font-size:12px;color:var(--muted);margin-top:13px;line-height:1.7}.process{border-top:1px solid var(--line);margin-top:22px;padding-top:16px}.process h4{font-size:12px;font-weight:750;margin-bottom:12px}.process ol{list-style:none;padding:0;margin:0;display:grid;gap:10px}.process li{font-size:12px;line-height:1.65;color:var(--muted);padding-left:14px;position:relative;overflow-wrap:anywhere}.process li:before{content:"";position:absolute;left:0;top:7px;width:4px;height:4px;background:var(--blue);border-radius:50%}.process li strong{color:var(--ink);font-weight:650}.process .pending{color:var(--deep)}.process .policy{font-size:11px;margin-top:12px;color:var(--muted);line-height:1.65}.website{background:var(--tint);border-radius:8px;overflow:hidden;color:var(--ink)}.site-nav{padding:12px 18px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);font-size:10px}.site-nav strong{font-size:15px}.site-hero{padding:20px 18px;display:grid;grid-template-columns:1.4fr .6fr;align-items:center;gap:12px;min-height:145px}.site-hero>div{min-width:0}.site-hero h4{font-size:26px;line-height:1.3;letter-spacing:-1px}.site-hero p{font-size:11px;margin-top:10px}.pot-art{width:100%;max-height:130px;color:var(--blue)}.site-guide{padding:12px 18px;border-top:1px solid var(--line);font-size:11px;line-height:1.7}.site-guide strong{display:block;font-weight:650}.reservation{padding:10px 18px;background:var(--bg);font-size:11px;color:var(--deep);border-top:1px solid var(--line)}.website.calm{background:var(--wash)}.website.calm .site-hero h4{font-size:23px;line-height:1.5;font-weight:650}.review-note{font-size:12px;margin-top:10px;color:var(--deep);line-height:1.7}.approval dl{margin:0;display:grid;grid-template-columns:110px 1fr;gap:12px;font-size:12px;line-height:1.65}.approval dt{color:var(--muted)}.approval dd{margin:0}.approval .waiting{margin-top:16px;color:var(--deep);font-size:13px;font-weight:600}.sequence{display:flex;gap:9px;flex-wrap:wrap;margin-top:15px;font-size:11px;color:var(--muted)}.sequence strong{color:var(--deep)}.notice{background:var(--wash);padding:22px;border-radius:8px}.notice .eyebrow{color:var(--deep);font-size:11px;margin-bottom:16px}.notice h4{font-size:25px;line-height:1.4;letter-spacing:-.7px;overflow-wrap:anywhere}.notice-body{font-size:13px;margin-top:14px}.date{display:block;font-size:12px;color:var(--muted);margin-top:16px}.memory-list{list-style:none;padding:0;margin:0}.memory-list li{padding:10px 0;border-bottom:1px solid var(--line);font-size:13px;overflow-wrap:anywhere}.memory-list strong{font-size:11px;display:block;color:var(--muted);margin-bottom:5px}.memory-list small{display:block;font-size:10px;color:var(--muted);margin-top:5px;line-height:1.6}.memory-actions{margin-top:14px}.work-record{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 0;font-size:11px;color:var(--muted)}.work-record span{border-left:2px solid var(--line);padding-left:8px}.memory-preview{font-size:12px;color:var(--muted);margin-top:14px;line-height:1.7}.source-scene{margin-top:28px;padding:22px;background:var(--bg);border:1px solid var(--line);border-radius:12px}.closing{padding:64px 0 40px;border-top:1px solid var(--line)}.closing h2{font-size:30px;line-height:1.4;letter-spacing:-1px;max-width:650px}.closing>p{margin-top:20px;max-width:690px;color:var(--muted);font-size:16px}.product-status{margin-top:48px;padding-top:24px;border-top:1px solid var(--line);font-size:12px;color:var(--muted);line-height:1.8;max-width:860px}.product-status strong{display:block;color:var(--ink);margin-bottom:8px}.product-status p+p{margin-top:8px}footer{padding:28px 0 40px;font-size:11px;color:var(--muted)}dialog{padding:0;border:1px solid var(--line);border-radius:16px;background:var(--bg);color:var(--ink);width:min(480px,calc(100% - 28px));max-height:calc(100dvh - 32px);overflow:auto}dialog::backdrop{background:#191f2866}.drawer-head{position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--line);padding:16px 20px;display:flex;justify-content:space-between;align-items:center;gap:12px;z-index:1}.drawer-head h2{font-size:18px}.drawer-body{padding:20px}.drawer-body>p{font-size:12px;color:var(--muted);margin-bottom:14px}.memory-item{padding:18px 0;border-top:1px solid var(--line)}.memory-item h3{font-size:13px;margin-bottom:8px}.memory-item .value{font-size:15px;overflow-wrap:anywhere}.meta{font-size:11px;color:var(--muted);margin-top:8px;line-height:1.7}.row-actions{display:flex;gap:8px;margin-top:10px}.memory-item label{font-size:12px;line-height:1.8;display:block}.memory-item input[type=text]{width:100%;min-height:44px;padding:10px;border:1px solid #a8b4c4;border-radius:6px;color:var(--ink);background:var(--bg);margin:8px 0 10px}.scope-label{display:flex!important;align-items:center;gap:10px;min-height:44px}.scope-label input{width:19px;height:19px;accent-color:var(--blue)}.drawer-bottom{display:flex;gap:8px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:18px}#memory-notice{color:var(--deep);min-height:24px;font-size:12px;margin:12px 0}.js-control{display:none}.enhanced .js-control{display:inline-flex}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+@media(min-width:961px) and (min-height:651px){.enhanced .story{display:grid;grid-template-columns:minmax(250px,.78fr) minmax(0,1.8fr);gap:52px;align-items:start}.enhanced .app{display:block}.enhanced .source-scene{display:none}.enhanced .chapter{min-height:90vh}.enhanced .chapter[data-chapter="2"]{min-height:170vh}.enhanced .chapter[data-chapter="2"] .beat{padding-top:110px;min-height:37vh}.screen .scene{animation:appear .25s ease-out}@keyframes appear{from{opacity:.4;transform:translateY(6px)}to{opacity:1;transform:none}}}
+@media(max-width:1100px) and (min-width:961px){.enhanced .story{gap:28px;grid-template-columns:minmax(250px,.85fr) minmax(0,1.65fr)}.screen{padding:18px}.process li{font-size:11px}.hero{padding-top:65px}.chapter h2{font-size:29px}}
+@media(max-width:960px),(max-height:650px){.wrap{width:min(700px,calc(100% - 36px))}.story{display:block}.chapter{padding:50px 0 64px}.chapter h2{font-size:31px;max-width:520px}.chapter .lead,.benefit{max-width:560px}.hero{padding:56px 0 60px}.hero h1{font-size:clamp(34px,7vw,52px);letter-spacing:-1.7px}.hero .definition{font-size:16px}.hero .description{font-size:15px}.beat{padding-top:28px}.source-scene{padding:20px;margin-top:24px}.main-view{min-height:0}.process{margin-top:24px}.process li{font-size:13px}.process .policy{font-size:12px}.topbar{height:66px}.topbar .badge{font-size:10px}.brand{font-size:20px}.chapter-number{margin-bottom:14px}.closing{padding-top:40px}.closing h2{font-size:28px}.closing>p{font-size:15px}}
+@media(min-width:961px) and (min-height:651px) and (max-height:780px){.screen{padding:18px;min-height:450px}.scene-top{margin-bottom:12px}.main-view{min-height:200px}.process{margin-top:16px;padding-top:12px}.process ol{gap:7px}.process li{font-size:11px;line-height:1.55}.process .policy{font-size:10px;margin-top:8px}.app[data-active-chapter="4"] .message{font-size:12px;margin-bottom:10px}.app[data-active-chapter="4"] .notice{padding:14px}.app[data-active-chapter="4"] .notice .eyebrow{margin-bottom:8px}.app[data-active-chapter="4"] .notice h4{font-size:21px}.app[data-active-chapter="4"] .notice-body{margin-top:8px;font-size:12px}.app[data-active-chapter="4"] .date{margin-top:8px}.app[data-active-chapter="4"] .compact-chat{margin-bottom:10px;padding-bottom:10px}.app[data-active-chapter="4"] .process ol{gap:5px}}
+@media(max-width:440px){.source-scene{padding:17px}.site-hero{grid-template-columns:1.5fr .5fr;padding:18px 14px;gap:8px}.site-hero h4{font-size:23px}.website.calm .site-hero h4{font-size:22px}.site-nav,.site-guide,.reservation{padding-inline:14px}.site-nav span{font-size:9px}.approval dl{grid-template-columns:88px 1fr;gap:12px 10px}.appbar .badge{max-width:145px}.notice{padding:18px}.hero h1{font-size:35px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+@media print{.wrap{width:100%}.story,.enhanced .story{display:block}.app,dialog,button,.scroll-hint{display:none!important}.source-scene,.enhanced .source-scene{display:block!important;border:0;padding:12px 0}.chapter,.enhanced .chapter,.enhanced .chapter[data-chapter="2"]{min-height:0;padding:25px 0;break-inside:auto}.enhanced .chapter[data-chapter="2"] .beat{min-height:0;padding-top:18px}.hero{padding:25px 0}.hero h1{font-size:30pt}.chapter h2{font-size:21pt}.scene,.beat,.process{break-inside:avoid}.closing{padding:25px 0}.screen .scene{animation:none}}
+</style>
+</head>
+<body>
+<header class="topbar wrap"><div class="brand">Code<b>Forge</b></div><span class="badge">개발 중 · 제품 설계 시연</span></header>
+<main class="wrap">
+<section class="hero" aria-labelledby="hero-title">
+<h1 id="hero-title">부탁은 한 번.<br>만드는 일부터 확인까지.</h1>
+<p class="definition">CodeForge는 AI가 하는 일을 계획부터 확인까지 관리하는 작업 서비스입니다.</p>
+<p class="description">홈페이지를 만들어달라고 말하면, 해야 할 일을 나누고 초안을 만든 뒤 빠진 부분을 확인합니다. 결정이 필요한 순간에는 당신에게 묻습니다.</p>
+<p class="note">아래는 목표로 하는 사용 경험입니다. 대화와 처리 과정은 모두 샘플이며 실제 AI 실행이나 게시는 없습니다.</p>
+<a class="scroll-hint" href="#story">스크롤해서 공방 홈페이지가 만들어지는 과정을 보세요.<span aria-hidden="true">↓</span></a>
+</section>
+<section class="story" id="story" aria-label="공방 홈페이지를 부탁한 뒤 이어지는 과정">
+<div class="app" id="app" data-active-chapter="0" data-stage="request" aria-label="스크롤에 따라 바뀌는 작업 화면 예시">
+<div class="appbar"><strong>CodeForge</strong><span class="badge">개발 중 · 제품 설계 시연</span><button type="button" data-open-memory aria-haspopup="dialog">샘플 기억</button></div>
+<div class="screen" id="app-screen" data-active-chapter="0"></div>
+</div>
+<div class="chapters">
+<article class="chapter" data-chapter="0" aria-labelledby="chapter-0">
+<p class="chapter-number">01 / 부탁하기</p><h2 id="chapter-0">어디서부터 시작할지 몰라도.</h2>
+<p class="lead">공방 소개부터 예약 안내까지. 하고 싶은 일을 평소 말하듯 부탁해보세요.</p>
+<p class="benefit">무엇부터 시킬지, 어떤 순서로 만들지 직접 정리하는 수고를 줄입니다.</p>
+<div class="source-scene"><div class="scene">
+<div class="scene-top"><h3>공방 홈페이지 만들기</h3><span class="state">요청 정리 예시</span></div>
+<div class="main-view chat" data-pane="chat"><div class="message user"><span class="speaker">사장님</span><p>작은 도자기 공방을 운영해요. 수업을 소개하고 예약 안내를 볼 수 있는 홈페이지를 만들어주세요.</p></div><div class="message assistant"><span class="speaker">CodeForge</span><p>공방 소개와 수업 안내를 만들게요. 공방 이름은 무엇인가요? 예약은 어디에서 받고 계세요?</p></div></div>
+<section class="process" data-pane="process"><h4>처리 과정 예시</h4><ol><li><strong>요청 나누기</strong> · 공방 소개 / 수업 안내 / 예약 연결</li><li><strong>범위 정하기</strong> · 기존 예약 시스템을 쓸 수 있으니 새 예약·결제 기능은 보류</li><li class="pending"><strong>질문할 내용</strong> · 공방 이름과 예약 주소 확인</li></ol></section>
+</div></div></article>
+<article class="chapter" data-chapter="1" aria-labelledby="chapter-1">
+<p class="chapter-number">02 / 함께 정하기</p><h2 id="chapter-1">정할 것은 묻고,<br>나머지는 진행해요.</h2>
+<p class="lead">이미 쓰는 예약 페이지가 있다면 연결하는 안으로. 지금 필요한 범위부터 정합니다.</p>
+<p class="benefit">같은 답을 되풀이하거나 필요 없는 기능부터 만드는 일을 줄입니다.</p>
+<div class="source-scene"><div class="scene">
+<div class="scene-top"><h3>답변으로 정한 작업 범위</h3><span class="state">예약 주소 확인 대기</span></div>
+<div class="main-view chat" data-pane="chat"><div class="message user"><span class="speaker">사장님</span><p>이름은 느린오후예요. 처음 배우는 분도 오는 작은 공방이에요. 글은 짧고 편하게 써주세요. 예약은 쓰던 페이지로 연결할게요.</p></div><div class="message assistant"><span class="speaker">CodeForge</span><p>새 예약 시스템은 만들지 않아요. 쓰던 예약 페이지를 연결하는 안으로 진행합니다. 주소는 확인한 뒤 연결할게요.</p></div></div>
+<section class="process" data-pane="process"><h4>처리 과정 예시</h4><ol><li><strong>확인한 정보</strong> · 느린오후 / 초보 수업 / 짧고 편한 말투</li><li><strong>아직 필요한 정보</strong> · 예약 주소 / 게시 위치 / 비용 조건</li><li><strong>실행과 검토 계획</strong> · 소개·수업 초안 제작 후 요구사항·모바일·예약 연결을 별도 검토</li></ol><p class="policy">작업에 맞는 모델과 검토 범위를 고르되, 연결한 모델과 정한 예산 안에서 진행하도록 설계합니다. 이 예시의 예산은 아직 정하지 않았습니다.</p></section>
+</div></div></article>
+<article class="chapter" data-chapter="2" aria-labelledby="chapter-2">
+<p class="chapter-number">03 / 제작과 별도 검토</p><h2 id="chapter-2">만든 결과는,<br>따로 확인해요.</h2>
+<p class="lead">초안을 보고 원하는 방향을 더해주세요. 만드는 작업과 검토하는 작업을 구분하고 빠진 부분을 살핍니다.</p>
+<div class="beat" data-beat="draft"><h3>소개와 수업 안내부터 초안으로.</h3><p>“흙으로 만드는 나만의 오후.” 공방의 첫 소개가 화면에 나타납니다.</p></div>
+<div class="beat" data-beat="revised"><h3>“조금 더 차분하게 바꿔주세요.”</h3><p>색과 문장을 차분하게 바꾸고, 처음 방문하는 분께 드리는 안내를 더합니다.</p></div>
+<div class="beat" data-beat="review"><h3>검토에서 발견한 확인 대기 항목.</h3><p>소개를 다듬었어도 예약 주소는 아직 모릅니다. 예약 연결을 확인할 때까지 공개를 기다립니다.</p></div>
+<p class="benefit">완성됐다는 말만 듣고 빠진 부분을 직접 찾는 부담을 줄입니다.</p>
+<div class="source-scene"><div class="scene">
+<div class="scene-top"><h3>홈페이지 초안과 검토</h3><span class="state" data-revision-state>예약 주소 미확인 · 공개 보류</span></div>
+<div class="main-view result" data-pane="result"><p class="compact-chat" data-pane="chat"><b>사장님</b> 조금 더 차분하게 바꾸고, 처음 오시는 분께 드리는 안내도 넣어주세요.</p>
+<div class="website calm" data-website><div class="site-nav"><strong>느린오후</strong><span>도자기 공방 · 화면 예시</span></div><div class="site-hero"><div><h4 data-site-title>처음 빚는 그릇도 괜찮아요.</h4><p data-site-description>느린오후는 도자기를 처음 배우는 분도 함께하는 작은 공방입니다.</p></div><svg class="pot-art" viewBox="0 0 150 180" role="img" aria-label="파란 도자기 그릇 일러스트"><ellipse cx="78" cy="159" rx="64" ry="10" fill="currentColor" opacity=".1"/><path d="M25 96h104c-2 39-19 62-52 62S29 135 25 96Z" fill="currentColor" opacity=".7"/><ellipse cx="77" cy="96" rx="52" ry="13" fill="var(--ceramic)"/><ellipse cx="77" cy="96" rx="43" ry="8" fill="currentColor" opacity=".35"/><path d="M58 24h38v13l10 22v19c-13 8-39 8-56 0V59l8-22Z" fill="currentColor" opacity=".4"/><ellipse cx="77" cy="24" rx="19" ry="5" fill="var(--ceramic)"/></svg></div><div class="site-guide" data-guide><strong>처음 오시는 분께</strong>궁금한 점이 있다면 예약 전에 편하게 물어보세요.</div><div class="reservation">예약 안내 · 주소 확인 대기</div></div><p class="review-note" data-review-note>검토 발견: 예약 주소 미확인 → 공개 보류</p></div>
+<section class="process" data-pane="process"><h4>처리 과정 예시</h4><ol><li><strong>만드는 작업</strong> · 공방 소개·수업 안내 제작, 요청받은 문구와 디자인 수정</li><li><strong>검토하는 작업</strong> · 제작과 구분해 요구사항·모바일 화면·예약 연결 확인</li><li class="pending" data-review-status><strong>검토 기록</strong> · 예약 주소 미확인 → 연결 확인 전까지 공개 보류</li></ol></section>
+</div></div></article>
+<article class="chapter" data-chapter="3" aria-labelledby="chapter-3">
+<p class="chapter-number">04 / 내가 결정하기</p><h2 id="chapter-3">공개할지는<br>내가 정해요.</h2>
+<p class="lead">무엇을 어디에 공개할지, 비용은 생기는지 확인한 뒤 결정합니다. 게시한 뒤에는 실제 페이지도 확인하도록 설계합니다.</p>
+<p class="benefit">무엇이 바뀌는지 보고 결정하고, 어디까지 진행됐는지 다시 확인할 수 있습니다.</p>
+<div class="source-scene"><div class="scene">
+<div class="scene-top"><h3>공개 전 결정할 내용</h3><span class="state">공개 보류 예시</span></div>
+<div class="main-view approval" data-pane="result"><dl><dt>바뀌는 내용</dt><dd>공방·수업 소개, 첫 방문 안내 추가</dd><dt>공개 대상·범위</dt><dd>게시 위치와 공개 범위 확인 필요</dd><dt>비용 확인</dt><dd>발생 여부·조건·허용 한도 확인 필요</dd><dt>예약 주소</dt><dd>미확인 · 연결 확인 필요</dd></dl><p class="waiting">확인되지 않은 예약 주소가 있어 공개를 기다리고 있어요.</p><div class="sequence" aria-label="앞으로 이어질 순서"><strong>승인 · 확인 대기</strong><span>→ 게시 · 대기</span><span>→ 실제 페이지 확인 · 대기</span></div></div>
+<section class="process" data-pane="process"><h4>처리 과정 예시</h4><ol><li><strong>결정 전</strong> · 바뀌는 내용·공개 대상·비용 조건을 모아 확인 요청</li><li><strong>공개 후 확인 계획</strong> · 실제 주소와 예약 링크, 의도한 변경이 맞는지 확인</li></ol><p class="policy">연결이 끊기면 작업 기록과 상태로 어디까지 실행됐는지 확인하고 재개하도록 설계합니다. 결과가 불분명한 게시는 다시 실행하기 전에 확인합니다.</p></section>
+</div></div></article>
+<article class="chapter" data-chapter="4" aria-labelledby="chapter-4">
+<p class="chapter-number">05 / 다음 부탁</p><h2 id="chapter-4">다음 부탁에선,<br>처음부터 설명하지 않도록.</h2>
+<p class="lead">며칠 뒤, 새 대화에서 휴무 안내를 부탁합니다. 이번 일에 필요한 공방 이름과 말투만 참고합니다.</p>
+<p class="benefit">지난번에 알려준 선호는 활용하고, 달라질 수 있는 날짜는 다시 확인합니다.</p>
+<div class="source-scene"><div class="scene">
+<div class="scene-top"><h3>며칠 뒤 · 새 대화</h3><span class="state">휴무 날짜 확인 대기</span></div>
+<div class="main-view" data-pane="chat"><div class="message user chat"><span class="speaker">사장님</span><p>공방 휴무 안내도 만들어주세요. 다음 주 월요일은 쉬어요.</p></div><p class="compact-chat" data-recall>느린오후 휴무 안내로 쓸게요. 글은 지난번처럼 짧고 편한 말투로 준비할게요. 쉬는 날짜가 몇 월 며칠인가요?</p><div class="notice" data-pane="result"><p class="eyebrow">휴무 안내 초안</p><h4 data-notice-title>느린오후 공방 휴무 안내</h4><p class="notice-body" data-notice-body>다음 주 월요일은 쉬어갑니다. 방문 전에 확인해주세요.</p><span class="date">정확한 날짜 확인 후 입력</span></div></div>
+<section class="process" data-pane="process"><h4>처리 과정 예시</h4><ol><li><strong>찾을 범위</strong> · 이 공방에서 사용할 기억만 찾기</li><li data-used-memory><strong>선택한 기억</strong> · 공방 이름: 느린오후 / 말투: 짧고 편한 말투</li><li data-memory-source>출처: 홈페이지 대화에서 받은 답변 · 범위: 공방 프로젝트</li><li class="pending"><strong>다시 확인</strong> · 휴무 날짜는 몇 월 며칠인지 질문</li></ol><p class="policy">다른 사용자나 다른 프로젝트의 기억이 섞이지 않도록 범위를 구분하는 것이 설계 원칙입니다.</p></section>
+</div></div></article>
+<article class="chapter" data-chapter="5" aria-labelledby="chapter-5">
+<p class="chapter-number">06 / 기억과 작업 기록</p><h2 id="chapter-5">계속 맡길수록,<br>내 방식에 맞게.</h2>
+<p class="lead">공방 정보와 선호는 출처와 함께 관리합니다. 쓸 기억은 고르고, 달라진 내용은 고치거나 지울 수 있습니다.</p>
+<p class="benefit">결과와 검토, 내가 내린 판단을 다음 작업에 참고하도록 설계합니다.</p>
+<div class="source-scene"><div class="scene">
+<div class="scene-top"><h3>공방에서 사용할 기억</h3><span class="state">이 페이지에서 편집 가능</span></div>
+<div class="main-view" data-pane="memory"><ul class="memory-list" data-memory-list><li data-memory-id="name"><strong>가게 이름</strong>느린오후<small>출처: 홈페이지 대화 · 범위: 공방 프로젝트</small></li><li data-memory-id="class"><strong>수업 소개</strong>처음 배우는 분도 오는 작은 공방<small>출처: 홈페이지 대화 · 범위: 공방 프로젝트</small></li><li data-memory-id="tone"><strong>글쓰기 말투</strong>짧고 편한 말투<small>출처: 홈페이지 대화 · 범위: 공방 프로젝트</small></li></ul><div class="memory-actions"><button class="js-control" type="button" data-open-memory aria-haspopup="dialog">기억 내용 관리하기</button></div><p class="memory-preview"><strong>새 대화 답변 미리보기</strong><br><span data-recall>느린오후 휴무 안내로 쓸게요. 글은 지난번처럼 짧고 편한 말투로 준비할게요. 쉬는 날짜가 몇 월 며칠인가요?</span></p></div>
+<section class="process" data-pane="process"><h4>처리 과정 예시</h4><ol><li><strong>한 작업의 기록</strong> · 바뀐 내용·검토 결과·사용자 결정·확인 대기를 함께 보관</li><li><strong>다음 요청에 참고</strong> · 필요한 기록과 허용한 기억을 선택해 사용</li></ol><div class="work-record" data-work-record><span>초안·수정 예시</span><span>검토: 예약 주소 미확인</span><span>승인: 대기</span><span>게시·결과 확인: 대기</span></div></section>
+</div></div></article>
+</div>
+</section>
+<section class="closing" aria-labelledby="closing-title"><h2 id="closing-title">요청과 결과 사이의 일도,<br>한 작업으로 이어갑니다.</h2><p>무엇을 만들지 나누고, 빠진 부분을 검토하고, 필요한 결정을 묻는 것까지. CodeForge는 일을 다시 설명하고 진행 상황을 챙기는 부담을 줄이는 경험을 목표로 합니다.</p>
+<div class="product-status"><strong>현재는 개발자용 핵심 실행을 검증하는 단계입니다.</strong><p>웹·모바일, 장기 기억, 일반 작업의 독립 검토, 원격 복구, 모델 자동 최적화는 개발·검증이 남은 제품 목표입니다. 이 페이지는 출시 기능이나 실제 실행 기록을 보여주는 화면이 아닙니다.</p><p>공방 정보·대화·검토·승인 상태는 모두 샘플입니다. 실제 로그인·AI 실행·게시 없이, 스크롤과 샘플 기억 편집만 이 페이지에서 동작합니다.</p></div></section>
+<footer>CodeForge · 개발 중 · 제품 설계 시연</footer>
+</main>
+<dialog id="memory-drawer" aria-labelledby="drawer-title" aria-describedby="drawer-description"><div class="drawer-head"><h2 id="drawer-title">샘플 기억 관리</h2><button type="button" id="close-memory" autofocus>닫기</button></div><div class="drawer-body"><p id="drawer-description">샘플 문구만 바꿔보세요. 변경은 이 페이지 안에서만 유지되며 새로고침하면 초기화됩니다.</p><div id="memory-items"></div><p id="memory-notice" role="status" aria-live="polite"></p><div class="drawer-bottom"><button type="button" class="danger" id="delete-all">기억 모두 삭제</button><button type="button" id="reset-memory">샘플 기억 초기화</button></div></div></dialog>
+<script>
+(() => {
+ 'use strict';
+ const $ = (s, root = document) => root.querySelector(s);
+ const $$ = (s, root = document) => [...root.querySelectorAll(s)];
+ const chapters = $$('[data-chapter]');
+ const app = $('#app'), screen = $('#app-screen'), story = $('#story');
+ const drawer = $('#memory-drawer'), items = $('#memory-items');
+ const desktop = matchMedia('(min-width: 961px) and (min-height: 651px)');
+ const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+ const fresh = () => [
+  {id:'name',label:'가게 이름',value:'느린오후',reuse:true},
+  {id:'class',label:'수업 소개',value:'처음 배우는 분도 오는 작은 공방',reuse:true},
+  {id:'tone',label:'글쓰기 말투',value:'짧고 편한 말투',reuse:true}
+ ];
+ let memories = fresh();
+ let current = -1, stage = '', frame = 0, nearby = true, opener = null, oldOverflow = '';
+ const node = (tag, text, cls) => {
+  const el = document.createElement(tag);
+  if (text !== undefined) el.textContent = text;
+  if (cls) el.className = cls;
+  return el;
+ };
+ const reusable = id => memories.find(m => m.id === id && m.reuse)?.value || '';
+ function recall() {
+  const name = reusable('name'), tone = reusable('tone');
+  return [name ? `${name} 휴무 안내로 쓸게요.` : '공방 이름을 알려주세요.', tone ? `글은 지난번처럼 ${tone}로 준비할게요.` : '글은 어떤 말투로 쓸까요?', '쉬는 날짜가 몇 월 며칠인가요?'].join(' ');
+ }
+ function updateMemoryViews() {
+  $$('[data-memory-list]').forEach(list => {
+   list.replaceChildren();
+   if (!memories.length) {list.append(node('li','기억한 정보가 없어요. 새 대화에서 필요한 내용을 다시 물어봅니다.'));return;}
+   memories.forEach(m => {
+    const li = node('li'); li.dataset.memoryId = m.id;
+    li.append(node('strong',m.label),node('span',m.value),node('small',`출처: 홈페이지 대화${m.edited ? ' · 직접 수정' : ''} · 범위: ${m.reuse ? '공방 프로젝트' : '이 작업만'}`));
+    list.append(li);
+   });
+  });
+  $$('[data-recall]').forEach(el => {el.textContent = recall();});
+  $$('[data-notice-title]').forEach(el => {el.textContent = reusable('name') ? `${reusable('name')} 공방 휴무 안내` : '공방 이름 확인 후 입력';});
+  $$('[data-notice-body]').forEach(el => {el.textContent = reusable('tone') ? '다음 주 월요일은 쉬어갑니다. 방문 전에 확인해주세요.' : '원하는 말투를 확인한 뒤 안내문을 작성해요.';});
+  const selected = memories.filter(m => m.reuse && ['name','tone'].includes(m.id));
+  $$('[data-used-memory]').forEach(el => {el.textContent = selected.length ? `선택한 기억 · ${selected.map(m => `${m.label}: ${m.value}`).join(' / ')}` : '선택한 기억 없음 · 공방 이름과 말투를 다시 질문';});
+  $$('[data-memory-source]').forEach(el => {el.textContent = selected.length ? `출처: 홈페이지 대화에서 받은 답변${selected.some(m => m.edited) ? ' · 직접 수정 포함' : ''} · 범위: 공방 프로젝트` : '이 새 대화에 사용한 기억이 없습니다.';});
+ }
+ function revision(root, next) {
+  const site = $('[data-website]',root);
+  if (!site) return;
+  const draft = next === 'draft';
+  site.classList.toggle('calm',!draft);
+  $('[data-site-title]',root).textContent = draft ? '흙으로 만드는 나만의 오후.' : '처음 빚는 그릇도 괜찮아요.';
+  $('[data-site-description]',root).textContent = draft ? '처음 만나는 흙으로 나만의 그릇을 만들어보세요.' : '느린오후는 도자기를 처음 배우는 분도 함께하는 작은 공방입니다.';
+  $('[data-guide]',root).hidden = draft;
+  $('[data-review-note]',root).textContent = next === 'review' ? '검토 발견: 예약 주소 미확인 → 공개 보류' : draft ? '초안 예시 · 다음 스크롤에서 디자인과 문구를 수정합니다.' : '수정 예시 · 다음은 제작과 구분한 별도 검토입니다.';
+  $('[data-revision-state]',root).textContent = draft ? '초안 예시' : next === 'revised' ? '수정 예시 · 검토 대기' : '예약 주소 미확인 · 공개 보류';
+  $('[data-review-status]',root).textContent = next === 'review' ? '검토 기록 · 예약 주소 미확인 → 연결 확인 전까지 공개 보류' : '검토 예정 · 요구사항과 모바일 화면, 예약 연결 확인';
+ }
+ function render(index, nextStage, force = false) {
+  if (!force && current === index && stage === nextStage) return;
+  current = index; stage = nextStage;
+  app.dataset.activeChapter = String(index); app.dataset.stage = nextStage;
+  screen.dataset.activeChapter = String(index); screen.dataset.stage = nextStage;
+  chapters.forEach((chapter,i) => chapter.classList.toggle('is-active',i === index));
+  screen.replaceChildren($('.scene',chapters[index]).cloneNode(true));
+  $$('.memory-actions',screen).forEach(el => el.remove());
+  if (index === 2) revision(screen,nextStage);
+ }
+ function measure() {
+  frame = 0;
+  if (document.hidden || drawer.open) return;
+  const line = innerHeight * .42;
+  let index = 0;
+  chapters.forEach((chapter,i) => {if (chapter.getBoundingClientRect().top <= line) index = i;});
+  let next = 'request';
+  if (index === 2) {
+   next = 'draft';
+   $$('[data-beat]',chapters[2]).forEach(beat => {if(beat.getBoundingClientRect().top <= line) next = beat.dataset.beat;});
+  } else next = ['request','plan','','approval','recall','memory'][index];
+  render(index,next);
+ }
+ function schedule() {
+  if (!frame && nearby && !document.hidden && !drawer.open) frame = requestAnimationFrame(measure);
+ }
+ function syncMemories() {updateMemoryViews();render(Math.max(0,current),stage || 'request',true);}
+ function button(text, action, cls) {
+  const el = node('button',text,cls);el.type = 'button';el.addEventListener('click',action);return el;
+ }
+ function inform(text) {$('#memory-notice').textContent = text;}
+ function focusAfterEdit(id) {const row = $(`[data-memory-id="${id}"]`,items);(row?.querySelector('button') || $('#close-memory')).focus();}
+ function memoryRows() {
+  items.replaceChildren();
+  if (!memories.length) items.append(node('p','기억한 정보가 없어요. 새 대화에서는 필요한 내용을 다시 물어봅니다.'));
+  memories.forEach(m => {
+   const row = node('section',undefined,'memory-item');row.dataset.memoryId = m.id;
+   row.append(node('h3',m.label),node('p',m.value,'value'),node('p',`출처: 홈페이지 대화${m.edited ? ' · 직접 수정' : ''} · 범위: ${m.reuse ? '공방 프로젝트' : '이 작업만'}`,'meta'));
+   const label = node('label',undefined,'scope-label');
+   const check = document.createElement('input');check.type='checkbox';check.checked=m.reuse;check.dataset.memoryScope=m.id;
+   check.addEventListener('change',() => {m.reuse=check.checked;syncMemories();$('.meta',row).textContent=`출처: 홈페이지 대화${m.edited ? ' · 직접 수정' : ''} · 범위: ${m.reuse ? '공방 프로젝트' : '이 작업만'}`;inform('다음 대화에서 사용할 범위를 바꿨어요.');});
+   label.append(check,document.createTextNode('다음 대화에서도 사용 · 공방 프로젝트'));row.append(label);
+   const actions = node('div',undefined,'row-actions');
+   const edit = button('편집',() => editRow(row,m));edit.dataset.memoryEdit=m.id;
+   const del = button('삭제',() => {memories=memories.filter(entry=>entry.id!==m.id);syncMemories();memoryRows();inform('기억을 삭제했어요. 새 대화에도 사용하지 않습니다.');$('#close-memory').focus();},'danger');del.dataset.memoryDelete=m.id;
+   actions.append(edit,del);row.append(actions);items.append(row);
+  });
+  $('#delete-all').disabled = memories.length === 0;
+ }
+ function editRow(row,m) {
+  row.replaceChildren(node('h3',m.label));
+  const form = document.createElement('form'),label=node('label',`${m.label} 수정`), input=document.createElement('input');
+  input.type='text';input.value=m.value;input.required=true;input.maxLength=120;input.dataset.memoryInput=m.id;label.append(input);form.append(label);
+  const actions=node('div',undefined,'row-actions'), save=node('button','저장');save.type='submit';save.dataset.memorySave=m.id;
+  actions.append(save,button('취소',()=>{memoryRows();focusAfterEdit(m.id);}));form.append(actions);row.append(form);
+  form.addEventListener('submit',event=>{event.preventDefault();const value=input.value.trim();if(!value){input.setCustomValidity('샘플 문구를 입력해주세요.');input.reportValidity();return;}m.value=value;m.edited=true;syncMemories();memoryRows();inform('기억을 저장했어요.');focusAfterEdit(m.id);});
+  input.addEventListener('input',()=>input.setCustomValidity(''));input.focus();input.select();
+ }
+ document.addEventListener('click',event=>{
+  const trigger = event.target.closest('[data-open-memory]');if(!trigger)return;
+  opener=trigger;oldOverflow=document.body.style.overflow;document.body.style.overflow='hidden';
+  if(frame){cancelAnimationFrame(frame);frame=0;}
+  memoryRows();inform('');drawer.showModal();
+ });
+ $('#close-memory').addEventListener('click',()=>drawer.close());
+ drawer.addEventListener('close',()=>{document.body.style.overflow=oldOverflow;const target=opener?.isConnected && opener.getClientRects().length ? opener : desktop.matches ? $('[data-open-memory]',app) : $('[data-open-memory]',chapters[5]);target?.focus({preventScroll:true});opener=null;schedule();});
+ $('#delete-all').addEventListener('click',()=>{memories=[];syncMemories();memoryRows();inform('기억을 모두 지웠어요. 새 대화에서는 필요한 내용을 다시 물어봅니다.');$('#close-memory').focus();});
+ $('#reset-memory').addEventListener('click',()=>{memories=fresh();syncMemories();memoryRows();inform('샘플 기억을 초기화했어요.');});
+ addEventListener('scroll',schedule,{passive:true});addEventListener('resize',schedule,{passive:true});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden){if(frame)cancelAnimationFrame(frame);frame=0;screen.getAnimations({subtree:true}).forEach(animation=>animation.cancel());}else schedule();});
+ desktop.addEventListener('change',schedule);
+ reduced.addEventListener('change',()=>{screen.getAnimations({subtree:true}).forEach(animation=>animation.cancel());schedule();});
+ if ('IntersectionObserver' in window) new IntersectionObserver(entries=>{nearby=entries[0].isIntersecting;if(nearby)schedule();else{if(frame)cancelAnimationFrame(frame);frame=0;screen.getAnimations({subtree:true}).forEach(animation=>animation.cancel());}},{rootMargin:'100px'}).observe(story);
+ updateMemoryViews();measure();document.documentElement.classList.add('enhanced');
+})();
+</script>
+</body>
+</html>
