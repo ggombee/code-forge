@@ -87,7 +87,7 @@ bin/forge whet --draft    # 반복 품질 이슈 3회+ → 개인 컨벤션 후�
 bin/forge doctor          # 주입 회로/버전 정합/만년 적색 자가진단 (보고만)
 ```
 
-[forge-glow](https://github.com/ggombee/forge-glow) HUD가 이 표면을 소비해 품질 게이트·effort 권고를 상태줄에 표시합니다.
+`bin/forge status --json`은 기존 외부 소비자 호환 표면으로 유지됩니다. 현재 [forge-glow](https://github.com/ggombee/forge-glow) HUD는 Claude 환경에서 `forge-loop-hint hook-status`, OMP 환경에서 `.live.json`을 통해 실시간 상태를 소비합니다.
 
 ---
 
@@ -141,7 +141,7 @@ code-forge는 단독으로 완결되지만, 같은 계약 위에서 자매 도�
 
 | 도구 | 역할 | 상태 |
 |---|---|---|
-| [forge-glow](https://github.com/ggombee/forge-glow) | 실시간 HUD (상태줄) | 🟢 wired — `bin/forge status --json` 소비 |
+| [forge-glow](https://github.com/ggombee/forge-glow) | 실시간 HUD (상태줄) | 🟢 wired — Claude HUD(`forge-loop-hint hook-status`) · OMP HUD(`.live.json`) 소비 (`bin/forge status --json`은 기존 소비자 호환 표면 유지) |
 | flow-toolkit | model-agnostic 워크플로우 CLI | 📐 휴면 — 미설치 시 전부 graceful skip |
 | forge-hearth | 다중 프로젝트 대시보드 | 📐 휴면 |
 | coding-practice | 개인 컨벤션 원본 (`.candidate/profile.md`) | 🟢 candidate-profile 룰이 소비 |
